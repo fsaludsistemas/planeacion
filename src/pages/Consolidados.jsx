@@ -105,6 +105,7 @@ const isPrivilegedRole = (role) => {
     value === "administrador" ||
     value === "sistemas" ||
     value === "calidad" ||
+    value === "gerencial" ||
     value === "0"
   );
 };

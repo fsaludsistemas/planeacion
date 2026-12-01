@@ -69,6 +69,7 @@ const App = () => {
     userRole === "sistemas" ||
     userRole === "calidad" ||
     String(userInfo?.id || "") === "0";
+  const isGerencial = userRole === "gerencial";
   const isAdmin =
     userRole === "administrador" ||
     userRole === "sistemas" ||
@@ -287,6 +288,24 @@ const App = () => {
   };
 
   const renderCurrentTab = () => {
+    if (isGerencial) {
+      if (currentTab === 0) {
+        return <Consolidados data={appData} userInfo={userInfo} />;
+      }
+
+      if (currentTab === 1) {
+        return (
+          <Documentos
+            data={appData}
+            userInfo={userInfo}
+            onRefreshData={refreshAppData}
+          />
+        );
+      }
+
+      return null;
+    }
+
     if (currentTab === 0) {
       return (
         <IndicatorsPage
@@ -389,11 +408,13 @@ const App = () => {
                 onChange={handleChange}
                 aria-label="Gestión de Indicadores Tabs"
               >
-                <Tab
-                  label="MDE"
-                  sx={{ fontSize: "1rem", fontWeight: "bold" }}
-                />
-                {canManageUsers && (
+                {!isGerencial && (
+                  <Tab
+                    label="MDE"
+                    sx={{ fontSize: "1rem", fontWeight: "bold" }}
+                  />
+                )}
+                {!isGerencial && canManageUsers && (
                   <Tab
                     label="Gestión de Usuarios"
                     sx={{ fontSize: "1rem", fontWeight: "bold" }}
