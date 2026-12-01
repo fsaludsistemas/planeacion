@@ -64,7 +64,10 @@ const Documentos = ({ data, userInfo, onRefreshData }) => {
   const role = normalize(userInfo?.rol || userInfo?.permiso);
   const canUpload = role === "calidad";
   const isPrivileged =
-    canUpload || role === "administrador" || role === "sistemas";
+    canUpload ||
+    role === "administrador" ||
+    role === "sistemas" ||
+    role === "gerencial";
   const userDependencyId = String(userInfo?.id_dependencia || "").trim();
   const visibleDependencies = useMemo(() => {
     if (isPrivileged || !userDependencyId) return dependencies;
