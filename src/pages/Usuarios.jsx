@@ -607,6 +607,9 @@ function Usuarios({ data, userInfo, onRefreshData }) {
               <TableCell sx={{ fontWeight: 700, minWidth: 170 }} align="center">
                 Compartido cuenta de servicio
               </TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 220 }}>
+                Enlace del MDE
+              </TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Rol</TableCell>
               <TableCell sx={{ fontWeight: 700 }} align="right">
                 Acciones
@@ -667,6 +670,32 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                       "aria-label": "Compartido con cuenta de servicio",
                     }}
                   />
+                </TableCell>
+                <TableCell>
+                  {(() => {
+                    const mdeUrl = String(
+                      dependencyById.get(String(user.id_dependencia))?.mde_url || "",
+                    ).trim();
+                    return mdeUrl ? (
+                      <a
+                        href={mdeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{
+                          display: "inline-block",
+                          maxWidth: 220,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={mdeUrl}
+                      >
+                        Abrir MDE
+                      </a>
+                    ) : (
+                      toText(mdeUrl)
+                    );
+                  })()}
                 </TableCell>
                 <TableCell>{toText(user.rol)}</TableCell>
                 <TableCell align="right">
