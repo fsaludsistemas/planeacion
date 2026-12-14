@@ -32,12 +32,18 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import {
   createSheetRow,
   deleteSheetRow,
+  getMdeConfig,
+  saveMdeConfig,
   sendEmail,
   updateSheetRow,
 } from "../api/api";
 import EmailComposerDialog from "../components/EmailComposerDialog";
 
 const toText = (value) => String(value ?? "").trim() || "No disponible";
+const isChecked = (value) => {
+  const normalized = normalize(value);
+  return value === true || normalized === "true" || normalized === "1" || normalized === "si" || normalized === "sí";
+};
 const normalize = (value) =>
   String(value ?? "")
     .trim()
@@ -88,12 +94,14 @@ function Usuarios({ data, userInfo, onRefreshData }) {
   const [form, setForm] = useState({
     correo: "",
     id_dependencia: "",
+    mdeUrl: "",
     editor: false,
   });
   const [editForm, setEditForm] = useState({
     id: "",
     correo: "",
     id_dependencia: "",
+    mdeUrl: "",
     editor: false,
   });
   const [selectedUser, setSelectedUser] = useState(null);
@@ -138,6 +146,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     setForm({
       correo: "",
       id_dependencia: "",
+      mdeUrl: "",
       editor: false,
     });
   };
@@ -167,6 +176,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
       id: "",
       correo: "",
       id_dependencia: "",
+      mdeUrl: "",
       editor: false,
     });
     setError("");
@@ -216,8 +226,8 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     try {
       const localPart = String(form.correo || "").trim();
       const fullEmail = `${localPart}@correounivalle.edu.co`;
-      if (!localPart || !form.id_dependencia) {
-        throw new Error("Completa correo y dependencia.");
+      if (!localPart || !form.id_dependencia || !String(form.mdeUrl).trim()) {
+        throw new Error("Completa correo, dependencia y enlace del MDE.");
       }
 
       const response = await createSheetRow("USUARIOS", {
@@ -230,6 +240,8 @@ function Usuarios({ data, userInfo, onRefreshData }) {
       const createdId = String(
         response?.id ?? response?.data?.id ?? response?.insertId ?? "",
       );
+
+      const mdeResponse = await saveMdeConfig(form.id_dependencia, form.mdeUrl);
 
       setUsers((prev) =>
         sortById([
@@ -244,6 +256,11 @@ function Usuarios({ data, userInfo, onRefreshData }) {
         ]),
       );
       setSuccess("Usuario creado correctamente.");
+      if (mdeResponse?.sharing) {
+        const service = mdeResponse.sharing.serviceAccount.shared ? "OK" : "pendiente";
+        const fsalud = mdeResponse.sharing.fsalud.shared ? "OK" : "pendiente";
+        setSuccess(`Usuario y MDE guardados. Permisos: cuenta de servicio ${service}; fsalud ${fsalud}.`);
+      }
       resetForm();
     } catch (err) {
       setError(
@@ -256,7 +273,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     }
   };
 
-  const openEditDialog = (user) => {
+  const openEditDialog = async (user) => {
     setError("");
     setSuccess("");
     setSelectedUser(user);
@@ -267,9 +284,16 @@ function Usuarios({ data, userInfo, onRefreshData }) {
         "",
       ),
       id_dependencia: String(user?.id_dependencia ?? ""),
+      mdeUrl: "",
       editor:
         user?.editor === true || String(user?.editor).toLowerCase() === "true",
     });
+    try {
+      const response = await getMdeConfig(user?.id_dependencia);
+      setEditForm((prev) => ({ ...prev, mdeUrl: response?.data?.url || "" }));
+    } catch (err) {
+      setError("No se pudo cargar el enlace actual del MDE.");
+    }
     setEditOpen(true);
   };
 
@@ -294,8 +318,8 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     try {
       const localPart = String(editForm.correo || "").trim();
       const fullEmail = `${localPart}@correounivalle.edu.co`;
-      if (!localPart || !editForm.id_dependencia) {
-        throw new Error("Completa correo y dependencia.");
+      if (!localPart || !editForm.id_dependencia || !String(editForm.mdeUrl).trim()) {
+        throw new Error("Completa correo, dependencia y enlace del MDE.");
       }
 
       await updateSheetRow("USUARIOS", editForm.id, {
@@ -303,6 +327,8 @@ function Usuarios({ data, userInfo, onRefreshData }) {
         id_dependencia: String(editForm.id_dependencia),
         editor: Boolean(editForm.editor),
       });
+
+      const mdeResponse = await saveMdeConfig(editForm.id_dependencia, editForm.mdeUrl);
 
       setUsers((prev) =>
         sortById(
@@ -319,6 +345,11 @@ function Usuarios({ data, userInfo, onRefreshData }) {
         ),
       );
       setSuccess("Usuario actualizado correctamente.");
+      if (mdeResponse?.sharing) {
+        const service = mdeResponse.sharing.serviceAccount.shared ? "OK" : "pendiente";
+        const fsalud = mdeResponse.sharing.fsalud.shared ? "OK" : "pendiente";
+        setSuccess(`Usuario y MDE actualizados. Permisos: cuenta de servicio ${service}; fsalud ${fsalud}.`);
+      }
       closeEditDialog();
       if (typeof onRefreshData === "function") {
         await onRefreshData();
@@ -423,6 +454,40 @@ function Usuarios({ data, userInfo, onRefreshData }) {
       );
     } finally {
       setDeleteLoading(false);
+    }
+  };
+
+  const handleManualShareChange = async (dependency, field) => {
+    const dependencyId = String(dependency?.id ?? "");
+    if (!dependencyId) return;
+    const previousValue = dependency?.[field];
+    const nextValue = !isChecked(previousValue);
+
+    setDependencies((prev) =>
+      prev.map((item) =>
+        String(item.id) === dependencyId
+          ? { ...item, [field]: nextValue }
+          : item,
+      ),
+    );
+
+    try {
+      await updateSheetRow("DEPENDENCIAS", dependencyId, {
+        [field]: nextValue,
+      });
+    } catch (err) {
+      setDependencies((prev) =>
+        prev.map((item) =>
+          String(item.id) === dependencyId
+            ? { ...item, [field]: previousValue }
+            : item,
+        ),
+      );
+      setError(
+        err?.response?.data?.message ||
+          err.message ||
+          "No se pudo actualizar el estado de compartición.",
+      );
     }
   };
 
@@ -536,6 +601,12 @@ function Usuarios({ data, userInfo, onRefreshData }) {
               <TableCell sx={{ fontWeight: 700 }}>ID</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Correo</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Dependencia</TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 150 }} align="center">
+                Compartido con sistemas
+              </TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 170 }} align="center">
+                Compartido cuenta de servicio
+              </TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Rol</TableCell>
               <TableCell sx={{ fontWeight: 700 }} align="right">
                 Acciones
@@ -560,6 +631,42 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                   {toText(
                     dependencyById.get(String(user.id_dependencia))?.nombre,
                   )}
+                </TableCell>
+                <TableCell align="center">
+                  <Checkbox
+                    size="small"
+                    onChange={() =>
+                      handleManualShareChange(
+                        dependencyById.get(String(user.id_dependencia)),
+                        "mde_compartido_fsalud",
+                      )
+                    }
+                    checked={isChecked(
+                      dependencyById.get(String(user.id_dependencia))
+                        ?.mde_compartido_fsalud,
+                    )}
+                    inputProps={{
+                      "aria-label": "Compartido con sistemas",
+                    }}
+                  />
+                </TableCell>
+                <TableCell align="center">
+                  <Checkbox
+                    size="small"
+                    onChange={() =>
+                      handleManualShareChange(
+                        dependencyById.get(String(user.id_dependencia)),
+                        "mde_compartido_cuenta_servicio",
+                      )
+                    }
+                    checked={isChecked(
+                      dependencyById.get(String(user.id_dependencia))
+                        ?.mde_compartido_cuenta_servicio,
+                    )}
+                    inputProps={{
+                      "aria-label": "Compartido con cuenta de servicio",
+                    }}
+                  />
                 </TableCell>
                 <TableCell>{toText(user.rol)}</TableCell>
                 <TableCell align="right">
@@ -650,6 +757,14 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                 ))}
               </Select>
             </FormControl>
+            <TextField
+              fullWidth
+              label="Enlace del MDE"
+              placeholder="https://docs.google.com/spreadsheets/d/..."
+              value={form.mdeUrl}
+              onChange={handleChange("mdeUrl")}
+              helperText="Se guardará asociado a la dependencia y se verificarán sus permisos."
+            />
             <FormControlLabel
               control={
                 <Checkbox
@@ -737,6 +852,14 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                 ))}
               </Select>
             </FormControl>
+            <TextField
+              fullWidth
+              label="Enlace del MDE"
+              placeholder="https://docs.google.com/spreadsheets/d/..."
+              value={editForm.mdeUrl}
+              onChange={handleEditChange("mdeUrl")}
+              helperText="Se guardará asociado a la dependencia y se verificarán sus permisos."
+            />
             <FormControlLabel
               control={
                 <Checkbox

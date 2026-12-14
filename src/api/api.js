@@ -104,4 +104,14 @@ export const syncSheets = async () => {
   }
 };
 
+export const getMdeConfig = async (dependencyId) => {
+  const response = await api.get(`/mde-config/${dependencyId}`);
+  return response.data;
+};
+
+export const saveMdeConfig = async (dependencyId, url) => {
+  const response = await api.put(`/mde-config/${dependencyId}`, { url });
+  return response.data;
+};
+
 export default api;
