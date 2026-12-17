@@ -29,6 +29,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import "../styles/seguimientos.css";
 import api from "../api/api";
+import { exportConsolidatedToPptx } from "../utils/exportPptx";
 
 // Helper functions (copied from Seguimientos logic)
 const toText = (value) => String(value ?? "").trim() || "No disponible";
@@ -69,11 +70,12 @@ const getSheet = (data, ...keys) => {
 };
 
 const appliesToStatistics = (indicator) => {
-  const value =
-    indicator?.aplica_estadistica ?? indicator?.aplica_estadisticas;
+  const value = indicator?.aplica_estadistica ?? indicator?.aplica_estadisticas;
   if (value === false) return false;
   return !["false", "0", "no", "off"].includes(
-    String(value ?? "").trim().toLowerCase(),
+    String(value ?? "")
+      .trim()
+      .toLowerCase(),
   );
 };
 
@@ -182,6 +184,7 @@ function Consolidados({ data, userInfo }) {
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const [showDependencyColumn, setShowDependencyColumn] = useState(false);
   const [isExportingDocs, setIsExportingDocs] = useState(false);
+  const [isExportingPptx, setIsExportingPptx] = useState(false);
   const [selectedColorRange, setSelectedColorRange] = useState(null);
 
   const sessionUser = useMemo(() => {
@@ -444,7 +447,8 @@ function Consolidados({ data, userInfo }) {
           groupingMode === "eje"
             ? group.dimensionId === "sin_eje"
               ? "Sin eje"
-              : ejeById.get(String(group.dimensionId))?.nombre || `Eje ${group.dimensionId}`
+              : ejeById.get(String(group.dimensionId))?.nombre ||
+                `Eje ${group.dimensionId}`
             : group.desafio.titulo || `Desafío ${group.desafio.id}`,
         numIndicadores: group.indicators.length,
         metaPlaneada: sumPlanned,
@@ -469,9 +473,9 @@ function Consolidados({ data, userInfo }) {
     desafioById,
     metaByIndicatorId,
     avanceByIndicatorId,
-      selectedYear,
-      groupingMode,
-      ejeById,
+    selectedYear,
+    groupingMode,
+    ejeById,
   ]);
 
   const totalSummaryIndicators = statsByDesafio.reduce(
@@ -564,7 +568,8 @@ function Consolidados({ data, userInfo }) {
           groupingMode === "eje"
             ? group.id_desafio === "sin_eje"
               ? "Sin eje"
-              : ejeById.get(String(group.id_desafio))?.nombre || `Eje ${group.id_desafio}`
+              : ejeById.get(String(group.id_desafio))?.nombre ||
+                `Eje ${group.id_desafio}`
             : `Desafío ${group.id_desafio}`,
         escuelaNombre:
           group.dependencia.nombre || `Escuela ${group.id_dependencia}`,
@@ -833,7 +838,7 @@ function Consolidados({ data, userInfo }) {
       const rawEje = String(indicator.eje ?? "").trim();
       const dimensionId =
         groupingMode === "eje"
-          ? (rawEje || "sin_eje")
+          ? rawEje || "sin_eje"
           : String(indicator.id_desafio || "");
       const key = `${dimensionId}_${normalize(indicator.nombre)}`;
       const existing = grouped.get(key);
@@ -1346,12 +1351,7 @@ function Consolidados({ data, userInfo }) {
     doc.addPage("l");
     addTitle(`Consolidados - Por ${dimensionLabelPlural}`);
     addTable(
-      [
-        dimensionLabel,
-        "N.º indicadores",
-        "% ejecutado",
-        "Pendiente",
-      ],
+      [dimensionLabel, "N.º indicadores", "% ejecutado", "Pendiente"],
       statsByDesafio.map((row) => [
         row.desafioNombre,
         row.numIndicadores,
@@ -1374,7 +1374,8 @@ function Consolidados({ data, userInfo }) {
     try {
       const getHexColor = (value) => {
         const number = parseSheetNumber(value);
-        if (number === null || value === "Sin registro" || number < 1) return "#9e9e9e"; // gris
+        if (number === null || value === "Sin registro" || number < 1)
+          return "#9e9e9e"; // gris
         if (number > 90) return "#90ee90"; // verde claro
         if (number >= 50) return "#add8e6"; // azul claro
         if (number >= 30) return "#ffff00"; // amarillo
@@ -1618,17 +1619,54 @@ function Consolidados({ data, userInfo }) {
           >
             {advancedFiltersOpen ? "Ocultar filtros" : "Ver más filtros"}
           </Button>
-          <Button variant="contained" onClick={exportToPdf}>
-            Exportar a PDF
-          </Button>
-          <Button
-            variant="contained"
-            color="secondary"
-            onClick={exportToGoogleDocs}
-            disabled={isExportingDocs}
+          <Box
+            sx={{
+              display: "flex",
+              gap: 1,
+              flexWrap: "wrap",
+              ml: "auto",
+            }}
           >
-            {isExportingDocs ? "Exportando..." : "Exportar a Docs"}
-          </Button>
+            <Button variant="contained" onClick={exportToPdf}>
+              Exportar a PDF
+            </Button>
+            <Button
+              variant="contained"
+              color="secondary"
+              onClick={exportToGoogleDocs}
+              disabled={isExportingDocs}
+            >
+              {isExportingDocs ? "Exportando..." : "Exportar a Docs"}
+            </Button>
+            <Button
+              variant="contained"
+              color="warning"
+              onClick={async () => {
+                setIsExportingPptx(true);
+                try {
+                  await exportConsolidatedToPptx({
+                    indicators,
+                    ejesCatalog,
+                    convergentes,
+                    dependencias,
+                    metas,
+                    avances,
+                    selectedYear,
+                  });
+                } catch (error) {
+                  console.error("Error al exportar a PowerPoint:", error);
+                  alert(
+                    "Error al generar la presentación de PowerPoint. Revisa la consola para más detalles.",
+                  );
+                } finally {
+                  setIsExportingPptx(false);
+                }
+              }}
+              disabled={isExportingPptx}
+            >
+              {isExportingPptx ? "Generando PPTX..." : "Generar presentación"}
+            </Button>
+          </Box>
         </Box>
         <Box
           className="seguimientos-advanced-filters"
@@ -1816,474 +1854,529 @@ function Consolidados({ data, userInfo }) {
             elevation={1}
             sx={{ mb: selectedColorRange ? 4 : 10 }}
           >
-          <Box className="seguimientos-summary-inner">
-            <Box className="seguimientos-summary-section seguimientos-summary-resumen">
-              <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
-                Resumen
-              </Typography>
-              <TableContainer>
+            <Box className="seguimientos-summary-inner">
+              <Box className="seguimientos-summary-section seguimientos-summary-resumen">
+                <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
+                  Resumen
+                </Typography>
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>Concepto</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Cantidad</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 800 }}>
+                          Total indicadores
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>
+                          {totalSummaryIndicators}
+                        </TableCell>
+                      </TableRow>
+                      {statsByDesafio.map((row) => (
+                        <TableRow key={row.id_desafio}>
+                          <TableCell>{toText(row.desafioNombre)}</TableCell>
+                          <TableCell>{row.numIndicadores}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Box>
+              <Box className="seguimientos-summary-right">
+                <Box className="seguimientos-summary-charts-row">
+                  <Box className="seguimientos-summary-section seguimientos-summary-chart">
+                    <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
+                      Cumplimiento General
+                    </Typography>
+                    <PieChart
+                      series={[
+                        {
+                          data: [
+                            {
+                              id: 0,
+                              value: summaryTotals.chartExecuted,
+                              label: "Ejecutado",
+                              color: "green",
+                            },
+                            {
+                              id: 1,
+                              value: summaryTotals.chartPending,
+                              label: "Pendiente",
+                              color: "red",
+                            },
+                            {
+                              id: 2,
+                              value: summaryTotals.chartMissing,
+                              label: "Sin registro",
+                              color: "grey",
+                            },
+                          ],
+                        },
+                      ]}
+                      width={290}
+                      height={220}
+                      margin={{ bottom: 60 }}
+                      slotProps={{
+                        legend: {
+                          direction: "row",
+                          position: {
+                            vertical: "bottom",
+                            horizontal: "middle",
+                          },
+                          padding: 0,
+                          labelStyle: { fontSize: 11 },
+                        },
+                      }}
+                    />
+                  </Box>
+                  <Box className="seguimientos-summary-section">
+                    <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
+                      Indicadores por color
+                    </Typography>
+                    <TableContainer>
+                      <Table size="small">
+                        <TableBody>
+                          {[
+                            {
+                              key: "superior",
+                              label: "Mayores de 90%",
+                              count: indicatorColorCounts.superior,
+                              color: "lightgreen",
+                            },
+                            {
+                              key: "alto",
+                              label: "Entre 50% y 90%",
+                              count: indicatorColorCounts.alto,
+                              color: "lightblue",
+                            },
+                            {
+                              key: "medio",
+                              label: "Entre 30% y 49%",
+                              count: indicatorColorCounts.medio,
+                              color: "yellow",
+                            },
+                            {
+                              key: "bajo",
+                              label: "Entre 1% y 29%",
+                              count: indicatorColorCounts.bajo,
+                              color: "salmon",
+                            },
+                            {
+                              key: "sinRegistro",
+                              label: "Sin registro",
+                              count: indicatorColorCounts.sinRegistro,
+                              color: "grey",
+                            },
+                          ].map(({ key, label, count, color }) => {
+                            const isSelected = selectedColorRange === key;
+                            return (
+                              <TableRow
+                                key={key}
+                                onClick={() =>
+                                  setSelectedColorRange((prev) =>
+                                    prev === key ? null : key,
+                                  )
+                                }
+                                sx={{
+                                  cursor: "pointer",
+                                  transition: "all 0.15s ease",
+                                  outline: isSelected
+                                    ? "2px solid #1976d2"
+                                    : "none",
+                                  outlineOffset: "-2px",
+                                  "&:hover": {
+                                    opacity: 0.85,
+                                    boxShadow:
+                                      "inset 0 0 0 1px rgba(0,0,0,0.15)",
+                                  },
+                                }}
+                              >
+                                <TableCell
+                                  sx={{
+                                    fontWeight: 800,
+                                    backgroundColor: isSelected
+                                      ? "#e3f2fd"
+                                      : "#f5f5f5",
+                                    userSelect: "none",
+                                  }}
+                                >
+                                  {label}
+                                  {isSelected ? " ✓" : ""}
+                                </TableCell>
+                                <TableCell
+                                  sx={{
+                                    backgroundColor: color,
+                                    fontWeight: isSelected ? 800 : "normal",
+                                    userSelect: "none",
+                                  }}
+                                >
+                                  {count}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                    <Typography sx={{ fontWeight: 800, ml: 29, mt: 1 }}>
+                      Total: {totalSummaryIndicators}
+                    </Typography>
+                  </Box>
+                </Box>
+                <Box
+                  className="seguimientos-stats-cards"
+                  sx={{
+                    display: "flex",
+                    flexWrap: { xs: "wrap", sm: "nowrap" },
+                    gap: 1.5,
+                    width: "100%",
+                    mt: 1.5,
+                  }}
+                >
+                  <Paper
+                    className="seguimientos-stat-card"
+                    elevation={0}
+                    sx={{
+                      backgroundColor: "#b4b4b4ff",
+                      flex: 1,
+                      minWidth: 0,
+                      p: { xs: 1.2, md: 1.5 },
+                    }}
+                  >
+                    <Typography
+                      className="seguimientos-stat-label"
+                      sx={{
+                        color: "#000000ff",
+                        fontWeight: 600,
+                        fontSize: { xs: "0.75rem", md: "0.85rem" },
+                        whiteSpace: "nowrap",
+                        mb: 0.5,
+                      }}
+                    >
+                      Total de indicadores
+                    </Typography>
+                    <Typography
+                      className="seguimientos-stat-value"
+                      sx={{
+                        fontSize: { xs: "1.2rem", md: "1.45rem" },
+                        fontWeight: 800,
+                      }}
+                    >
+                      {summaryTotals.totalIndicators}
+                    </Typography>
+                  </Paper>
+
+                  <Paper
+                    className="seguimientos-stat-card"
+                    elevation={0}
+                    sx={{
+                      backgroundColor: "#b4b4b4ff",
+                      flex: 1,
+                      minWidth: 0,
+                      p: { xs: 1.2, md: 1.5 },
+                    }}
+                  >
+                    <Typography
+                      className="seguimientos-stat-label"
+                      sx={{
+                        color: "#000000ff",
+                        fontWeight: 600,
+                        fontSize: { xs: "0.75rem", md: "0.85rem" },
+                        whiteSpace: "nowrap",
+                        mb: 0.5,
+                      }}
+                    >
+                      Indicadores iniciados
+                    </Typography>
+                    <Typography
+                      className="seguimientos-stat-value"
+                      sx={{
+                        fontSize: { xs: "1.2rem", md: "1.45rem" },
+                        fontWeight: 800,
+                      }}
+                    >
+                      {summaryTotals.startedIndicators}
+                    </Typography>
+                  </Paper>
+
+                  <Paper
+                    className="seguimientos-stat-card"
+                    elevation={0}
+                    sx={{
+                      backgroundColor: "#b4b4b4ff",
+                      flex: 1,
+                      minWidth: 0,
+                      p: { xs: 1.2, md: 1.5 },
+                    }}
+                  >
+                    <Typography
+                      className="seguimientos-stat-label"
+                      sx={{
+                        color: "#000000ff",
+                        fontWeight: 600,
+                        fontSize: { xs: "0.75rem", md: "0.85rem" },
+                        whiteSpace: "nowrap",
+                        mb: 0.5,
+                      }}
+                    >
+                      Porcentaje de cumplimiento
+                    </Typography>
+                    <Typography
+                      className="seguimientos-stat-value"
+                      sx={{
+                        fontSize: { xs: "1.2rem", md: "1.45rem" },
+                        fontWeight: 800,
+                      }}
+                    >
+                      {summaryTotals.percentage.toFixed(1).replace(".", ",")}%
+                    </Typography>
+                  </Paper>
+                </Box>
+              </Box>
+            </Box>
+          </Paper>
+          {selectedColorRange && (
+            <Box sx={{ mb: 10 }}>
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 1.5,
+                  mb: 1.5,
+                  p: 1.5,
+                  bgcolor: "#f8f9fa",
+                  borderRadius: 2,
+                  border: "1px solid #e0e0e0",
+                }}
+              >
+                <Typography
+                  variant="h6"
+                  sx={{ fontWeight: 800, color: "#164e63" }}
+                >
+                  Indicadores:{" "}
+                  {
+                    [
+                      { key: "superior", label: "Mayores de 90%" },
+                      { key: "alto", label: "Entre 50% y 90%" },
+                      { key: "medio", label: "Entre 30% y 49%" },
+                      { key: "bajo", label: "Entre 1% y 29%" },
+                      { key: "sinRegistro", label: "Sin registro" },
+                    ].find((r) => r.key === selectedColorRange)?.label
+                  }{" "}
+                  ({filteredByColorRows.length})
+                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={showDependencyColumn}
+                        onChange={(event) =>
+                          setShowDependencyColumn(event.target.checked)
+                        }
+                      />
+                    }
+                    label="Mostrar dependencia"
+                  />
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    onClick={() => setSelectedColorRange(null)}
+                  >
+                    Cerrar lista
+                  </Button>
+                </Box>
+              </Box>
+
+              <TableContainer
+                component={Paper}
+                className="seguimientos-table-card"
+              >
                 <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ fontWeight: 800 }}>Concepto</TableCell>
-                      <TableCell sx={{ fontWeight: 800 }}>Cantidad</TableCell>
-                    </TableRow>
-                  </TableHead>
                   <TableBody>
                     <TableRow>
-                      <TableCell sx={{ fontWeight: 800 }}>
-                        Total indicadores
+                      <TableCell
+                        sx={{
+                          fontWeight: 800,
+                          width: groupingMode === "eje" ? 90 : 120,
+                          minWidth: groupingMode === "eje" ? 85 : 110,
+                          maxWidth: groupingMode === "eje" ? 100 : 140,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {dimensionLabel}
                       </TableCell>
+                      {groupingMode !== "eje" && (
+                        <TableCell
+                          sx={{ fontWeight: 800, width: 160, minWidth: 140 }}
+                        >
+                          Estrategia Convergente
+                        </TableCell>
+                      )}
+                      {groupingMode !== "eje" && (
+                        <TableCell
+                          sx={{ fontWeight: 800, width: 160, minWidth: 140 }}
+                        >
+                          Estrategia Facultad
+                        </TableCell>
+                      )}
+                      {showDependencyColumn && (
+                        <TableCell
+                          sx={{
+                            fontWeight: 800,
+                            width: 170,
+                            minWidth: 150,
+                            maxWidth: 220,
+                          }}
+                        >
+                          Dependencia
+                        </TableCell>
+                      )}
                       <TableCell sx={{ fontWeight: 800 }}>
-                        {totalSummaryIndicators}
+                        Nombre Indicador
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 800,
+                          width: 110,
+                          minWidth: 100,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Meta planeada
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 800,
+                          width: 110,
+                          minWidth: 100,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Meta ejecutada
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 800,
+                          width: 120,
+                          minWidth: 110,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Porcentaje ejecutado
                       </TableCell>
                     </TableRow>
-                    {statsByDesafio.map((row) => (
-                      <TableRow key={row.id_desafio}>
-                        <TableCell>{toText(row.desafioNombre)}</TableCell>
-                        <TableCell>{row.numIndicadores}</TableCell>
+                    {filteredByColorRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={detailedColumns.length}
+                          align="center"
+                          sx={{ py: 3 }}
+                        >
+                          No hay indicadores en este rango.
+                        </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      filteredByColorRows.map((row) => (
+                        <TableRow key={row.id}>
+                          <TableCell
+                            sx={{
+                              whiteSpace: "nowrap",
+                              width: groupingMode === "eje" ? 90 : 120,
+                              minWidth: groupingMode === "eje" ? 85 : 110,
+                              maxWidth: groupingMode === "eje" ? 100 : 140,
+                            }}
+                          >
+                            <Tooltip title={toText(row.desafioNombre)}>
+                              <span>
+                                {groupingMode === "eje"
+                                  ? compactEjeLabel(
+                                      row.desafioNombre,
+                                      row.eje || row.id_desafio,
+                                    )
+                                  : compactDesafioLabel(
+                                      row.desafioNombre,
+                                      row.id_desafio,
+                                    )}
+                              </span>
+                            </Tooltip>
+                          </TableCell>
+                          {groupingMode !== "eje" && (
+                            <TableCell>
+                              <Tooltip title={toText(row.convergenteNombre)}>
+                                <span>
+                                  {compactConvergenteLabel(
+                                    row.convergenteNombre,
+                                  )}
+                                </span>
+                              </Tooltip>
+                            </TableCell>
+                          )}
+                          {groupingMode !== "eje" && (
+                            <TableCell>
+                              <Tooltip title={toText(row.facultadNombre)}>
+                                <span>
+                                  {compactFacultadLabel(row.facultadNombre)}
+                                </span>
+                              </Tooltip>
+                            </TableCell>
+                          )}
+                          {showDependencyColumn && (
+                            <TableCell
+                              sx={{ maxWidth: 220, wordBreak: "break-word" }}
+                            >
+                              {toText(row.dependenciaNombre)}
+                            </TableCell>
+                          )}
+                          <TableCell sx={{ wordBreak: "break-word" }}>
+                            {toText(row.nombre)}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{ whiteSpace: "nowrap" }}
+                          >
+                            {row.metaValue ?? "Sin registro"}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{
+                              whiteSpace: "nowrap",
+                              backgroundColor: percentageClass(
+                                row.executionPercent,
+                              ),
+                            }}
+                          >
+                            {row.avanceValue ?? "Sin registro"}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{
+                              whiteSpace: "nowrap",
+                              backgroundColor: percentageClass(
+                                row.executionPercent,
+                              ),
+                            }}
+                          >
+                            {row.executionPercent}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </TableContainer>
             </Box>
-            <Box className="seguimientos-summary-right">
-              <Box className="seguimientos-summary-charts-row">
-                <Box className="seguimientos-summary-section seguimientos-summary-chart">
-                  <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
-                    Cumplimiento General
-                  </Typography>
-                  <PieChart
-                    series={[
-                      {
-                        data: [
-                          {
-                            id: 0,
-                            value: summaryTotals.chartExecuted,
-                            label: "Ejecutado",
-                            color: "green",
-                          },
-                          {
-                            id: 1,
-                            value: summaryTotals.chartPending,
-                            label: "Pendiente",
-                            color: "red",
-                          },
-                          {
-                            id: 2,
-                            value: summaryTotals.chartMissing,
-                            label: "Sin registro",
-                            color: "grey",
-                          },
-                        ],
-                      },
-                    ]}
-                    width={290}
-                    height={220}
-                    margin={{ bottom: 60 }}
-                    slotProps={{
-                      legend: {
-                        direction: "row",
-                        position: { vertical: "bottom", horizontal: "middle" },
-                        padding: 0,
-                        labelStyle: { fontSize: 11 },
-                      },
-                    }}
-                  />
-                </Box>
-                <Box className="seguimientos-summary-section">
-                  <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>
-                    Indicadores por color
-                  </Typography>
-                  <TableContainer>
-                    <Table size="small">
-                      <TableBody>
-                        {[
-                          {
-                            key: "superior",
-                            label: "Mayores de 90%",
-                            count: indicatorColorCounts.superior,
-                            color: "lightgreen",
-                          },
-                          {
-                            key: "alto",
-                            label: "Entre 50% y 90%",
-                            count: indicatorColorCounts.alto,
-                            color: "lightblue",
-                          },
-                          {
-                            key: "medio",
-                            label: "Entre 30% y 49%",
-                            count: indicatorColorCounts.medio,
-                            color: "yellow",
-                          },
-                          {
-                            key: "bajo",
-                            label: "Entre 1% y 29%",
-                            count: indicatorColorCounts.bajo,
-                            color: "salmon",
-                          },
-                          {
-                            key: "sinRegistro",
-                            label: "Sin registro",
-                            count: indicatorColorCounts.sinRegistro,
-                            color: "grey",
-                          },
-                        ].map(({ key, label, count, color }) => {
-                          const isSelected = selectedColorRange === key;
-                          return (
-                            <TableRow
-                              key={key}
-                              onClick={() =>
-                                setSelectedColorRange((prev) =>
-                                  prev === key ? null : key,
-                                )
-                              }
-                              sx={{
-                                cursor: "pointer",
-                                transition: "all 0.15s ease",
-                                outline: isSelected ? "2px solid #1976d2" : "none",
-                                outlineOffset: "-2px",
-                                "&:hover": {
-                                  opacity: 0.85,
-                                  boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.15)",
-                                },
-                              }}
-                            >
-                              <TableCell
-                                sx={{
-                                  fontWeight: 800,
-                                  backgroundColor: isSelected ? "#e3f2fd" : "#f5f5f5",
-                                  userSelect: "none",
-                                }}
-                              >
-                                {label}
-                                {isSelected ? " ✓" : ""}
-                              </TableCell>
-                              <TableCell
-                                sx={{
-                                  backgroundColor: color,
-                                  fontWeight: isSelected ? 800 : "normal",
-                                  userSelect: "none",
-                                }}
-                              >
-                                {count}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                  <Typography sx={{ fontWeight: 800, ml: 29, mt: 1 }}>
-                    Total: {totalSummaryIndicators}
-                  </Typography>
-                </Box>
-              </Box>
-              <Box
-                className="seguimientos-stats-cards"
-                sx={{
-                  display: "flex",
-                  flexWrap: { xs: "wrap", sm: "nowrap" },
-                  gap: 1.5,
-                  width: "100%",
-                  mt: 1.5,
-                }}
-              >
-                <Paper
-                  className="seguimientos-stat-card"
-                  elevation={0}
-                  sx={{
-                    backgroundColor: "#b4b4b4ff",
-                    flex: 1,
-                    minWidth: 0,
-                    p: { xs: 1.2, md: 1.5 },
-                  }}
-                >
-                  <Typography
-                    className="seguimientos-stat-label"
-                    sx={{
-                      color: "#000000ff",
-                      fontWeight: 600,
-                      fontSize: { xs: "0.75rem", md: "0.85rem" },
-                      whiteSpace: "nowrap",
-                      mb: 0.5,
-                    }}
-                  >
-                    Total de indicadores
-                  </Typography>
-                  <Typography
-                    className="seguimientos-stat-value"
-                    sx={{
-                      fontSize: { xs: "1.2rem", md: "1.45rem" },
-                      fontWeight: 800,
-                    }}
-                  >
-                    {summaryTotals.totalIndicators}
-                  </Typography>
-                </Paper>
-
-                <Paper
-                  className="seguimientos-stat-card"
-                  elevation={0}
-                  sx={{
-                    backgroundColor: "#b4b4b4ff",
-                    flex: 1,
-                    minWidth: 0,
-                    p: { xs: 1.2, md: 1.5 },
-                  }}
-                >
-                  <Typography
-                    className="seguimientos-stat-label"
-                    sx={{
-                      color: "#000000ff",
-                      fontWeight: 600,
-                      fontSize: { xs: "0.75rem", md: "0.85rem" },
-                      whiteSpace: "nowrap",
-                      mb: 0.5,
-                    }}
-                  >
-                    Indicadores iniciados
-                  </Typography>
-                  <Typography
-                    className="seguimientos-stat-value"
-                    sx={{
-                      fontSize: { xs: "1.2rem", md: "1.45rem" },
-                      fontWeight: 800,
-                    }}
-                  >
-                    {summaryTotals.startedIndicators}
-                  </Typography>
-                </Paper>
-
-                <Paper
-                  className="seguimientos-stat-card"
-                  elevation={0}
-                  sx={{
-                    backgroundColor: "#b4b4b4ff",
-                    flex: 1,
-                    minWidth: 0,
-                    p: { xs: 1.2, md: 1.5 },
-                  }}
-                >
-                  <Typography
-                    className="seguimientos-stat-label"
-                    sx={{
-                      color: "#000000ff",
-                      fontWeight: 600,
-                      fontSize: { xs: "0.75rem", md: "0.85rem" },
-                      whiteSpace: "nowrap",
-                      mb: 0.5,
-                    }}
-                  >
-                    Porcentaje de cumplimiento
-                  </Typography>
-                  <Typography
-                    className="seguimientos-stat-value"
-                    sx={{
-                      fontSize: { xs: "1.2rem", md: "1.45rem" },
-                      fontWeight: 800,
-                    }}
-                  >
-                    {summaryTotals.percentage.toFixed(1).replace(".", ",")}%
-                  </Typography>
-                </Paper>
-              </Box>
-            </Box>
-          </Box>
-        </Paper>
-        {selectedColorRange && (
-          <Box sx={{ mb: 10 }}>
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 1.5,
-                mb: 1.5,
-                p: 1.5,
-                bgcolor: "#f8f9fa",
-                borderRadius: 2,
-                border: "1px solid #e0e0e0",
-              }}
-            >
-              <Typography
-                variant="h6"
-                sx={{ fontWeight: 800, color: "#164e63" }}
-              >
-                Indicadores:{" "}
-                {[
-                  { key: "superior", label: "Mayores de 90%" },
-                  { key: "alto", label: "Entre 50% y 90%" },
-                  { key: "medio", label: "Entre 30% y 49%" },
-                  { key: "bajo", label: "Entre 1% y 29%" },
-                  { key: "sinRegistro", label: "Sin registro" },
-                ].find((r) => r.key === selectedColorRange)?.label}{" "}
-                ({filteredByColorRows.length})
-              </Typography>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={showDependencyColumn}
-                      onChange={(event) =>
-                        setShowDependencyColumn(event.target.checked)
-                      }
-                    />
-                  }
-                  label="Mostrar dependencia"
-                />
-                <Button
-                  size="small"
-                  variant="outlined"
-                  color="primary"
-                  onClick={() => setSelectedColorRange(null)}
-                >
-                  Cerrar lista
-                </Button>
-              </Box>
-            </Box>
-
-            <TableContainer
-              component={Paper}
-              className="seguimientos-table-card"
-            >
-              <Table size="small">
-                <TableBody>
-                  <TableRow>
-                    <TableCell
-                      sx={{
-                        fontWeight: 800,
-                        width: groupingMode === "eje" ? 90 : 120,
-                        minWidth: groupingMode === "eje" ? 85 : 110,
-                        maxWidth: groupingMode === "eje" ? 100 : 140,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {dimensionLabel}
-                    </TableCell>
-                    {groupingMode !== "eje" && (
-                      <TableCell sx={{ fontWeight: 800, width: 160, minWidth: 140 }}>
-                        Estrategia Convergente
-                      </TableCell>
-                    )}
-                    {groupingMode !== "eje" && (
-                      <TableCell sx={{ fontWeight: 800, width: 160, minWidth: 140 }}>
-                        Estrategia Facultad
-                      </TableCell>
-                    )}
-                    {showDependencyColumn && (
-                      <TableCell sx={{ fontWeight: 800, width: 170, minWidth: 150, maxWidth: 220 }}>
-                        Dependencia
-                      </TableCell>
-                    )}
-                    <TableCell sx={{ fontWeight: 800 }}>
-                      Nombre Indicador
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 800, width: 110, minWidth: 100, whiteSpace: "nowrap" }}>
-                      Meta planeada
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 800, width: 110, minWidth: 100, whiteSpace: "nowrap" }}>
-                      Meta ejecutada
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 800, width: 120, minWidth: 110, whiteSpace: "nowrap" }}>
-                      Porcentaje ejecutado
-                    </TableCell>
-                  </TableRow>
-                  {filteredByColorRows.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={detailedColumns.length}
-                        align="center"
-                        sx={{ py: 3 }}
-                      >
-                        No hay indicadores en este rango.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredByColorRows.map((row) => (
-                      <TableRow key={row.id}>
-                        <TableCell
-                          sx={{
-                            whiteSpace: "nowrap",
-                            width: groupingMode === "eje" ? 90 : 120,
-                            minWidth: groupingMode === "eje" ? 85 : 110,
-                            maxWidth: groupingMode === "eje" ? 100 : 140,
-                          }}
-                        >
-                          <Tooltip title={toText(row.desafioNombre)}>
-                            <span>
-                              {groupingMode === "eje"
-                                ? compactEjeLabel(row.desafioNombre, row.eje || row.id_desafio)
-                                : compactDesafioLabel(
-                                    row.desafioNombre,
-                                    row.id_desafio,
-                                  )}
-                            </span>
-                          </Tooltip>
-                        </TableCell>
-                        {groupingMode !== "eje" && (
-                          <TableCell>
-                            <Tooltip title={toText(row.convergenteNombre)}>
-                              <span>
-                                {compactConvergenteLabel(
-                                  row.convergenteNombre,
-                                )}
-                              </span>
-                            </Tooltip>
-                          </TableCell>
-                        )}
-                        {groupingMode !== "eje" && (
-                          <TableCell>
-                            <Tooltip title={toText(row.facultadNombre)}>
-                              <span>
-                                {compactFacultadLabel(row.facultadNombre)}
-                              </span>
-                            </Tooltip>
-                          </TableCell>
-                        )}
-                        {showDependencyColumn && (
-                          <TableCell sx={{ maxWidth: 220, wordBreak: "break-word" }}>
-                            {toText(row.dependenciaNombre)}
-                          </TableCell>
-                        )}
-                        <TableCell sx={{ wordBreak: "break-word" }}>{toText(row.nombre)}</TableCell>
-                        <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                          {row.metaValue ?? "Sin registro"}
-                        </TableCell>
-                        <TableCell
-                          align="right"
-                          sx={{
-                            whiteSpace: "nowrap",
-                            backgroundColor: percentageClass(
-                              row.executionPercent,
-                            ),
-                          }}
-                        >
-                          {row.avanceValue ?? "Sin registro"}
-                        </TableCell>
-                        <TableCell
-                          align="right"
-                          sx={{
-                            whiteSpace: "nowrap",
-                            backgroundColor: percentageClass(
-                              row.executionPercent,
-                            ),
-                          }}
-                        >
-                          {row.executionPercent}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Box>
-        )}
-      </>
+          )}
+        </>
       )}
 
       {viewType === "indicadores" && (
@@ -2321,30 +2414,65 @@ function Consolidados({ data, userInfo }) {
                     {dimensionLabel}
                   </TableCell>
                   {groupingMode !== "eje" && (
-                    <TableCell sx={{ fontWeight: 800, width: 160, minWidth: 140 }}>
+                    <TableCell
+                      sx={{ fontWeight: 800, width: 160, minWidth: 140 }}
+                    >
                       Estrategia Convergente
                     </TableCell>
                   )}
                   {groupingMode !== "eje" && (
-                    <TableCell sx={{ fontWeight: 800, width: 160, minWidth: 140 }}>
+                    <TableCell
+                      sx={{ fontWeight: 800, width: 160, minWidth: 140 }}
+                    >
                       Estrategia Facultad
                     </TableCell>
                   )}
                   {showDependencyColumn && (
-                    <TableCell sx={{ fontWeight: 800, width: 170, minWidth: 150, maxWidth: 220 }}>
+                    <TableCell
+                      sx={{
+                        fontWeight: 800,
+                        width: 170,
+                        minWidth: 150,
+                        maxWidth: 220,
+                      }}
+                    >
                       Dependencia
                     </TableCell>
                   )}
                   <TableCell sx={{ fontWeight: 800 }}>
                     Nombre Indicador
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 800, width: 110, minWidth: 100, whiteSpace: "nowrap" }}>
+                  <TableCell
+                    align="right"
+                    sx={{
+                      fontWeight: 800,
+                      width: 110,
+                      minWidth: 100,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     Meta planeada
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 800, width: 110, minWidth: 100, whiteSpace: "nowrap" }}>
+                  <TableCell
+                    align="right"
+                    sx={{
+                      fontWeight: 800,
+                      width: 110,
+                      minWidth: 100,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     Meta ejecutada
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 800, width: 120, minWidth: 110, whiteSpace: "nowrap" }}>
+                  <TableCell
+                    align="right"
+                    sx={{
+                      fontWeight: 800,
+                      width: 120,
+                      minWidth: 110,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     Porcentaje ejecutado
                   </TableCell>
                 </TableRow>
@@ -2361,7 +2489,10 @@ function Consolidados({ data, userInfo }) {
                       <Tooltip title={toText(row.desafioNombre)}>
                         <span>
                           {groupingMode === "eje"
-                            ? compactEjeLabel(row.desafioNombre, row.eje || row.id_desafio)
+                            ? compactEjeLabel(
+                                row.desafioNombre,
+                                row.eje || row.id_desafio,
+                              )
                             : compactDesafioLabel(
                                 row.desafioNombre,
                                 row.id_desafio,
@@ -2388,11 +2519,15 @@ function Consolidados({ data, userInfo }) {
                       </TableCell>
                     )}
                     {showDependencyColumn && (
-                      <TableCell sx={{ maxWidth: 220, wordBreak: "break-word" }}>
+                      <TableCell
+                        sx={{ maxWidth: 220, wordBreak: "break-word" }}
+                      >
                         {toText(row.dependenciaNombre)}
                       </TableCell>
                     )}
-                    <TableCell sx={{ wordBreak: "break-word" }}>{toText(row.nombre)}</TableCell>
+                    <TableCell sx={{ wordBreak: "break-word" }}>
+                      {toText(row.nombre)}
+                    </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       {row.metaValue ?? "Sin registro"}
                     </TableCell>
