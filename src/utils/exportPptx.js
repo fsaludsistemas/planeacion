@@ -1,19 +1,29 @@
 import PptxGenJS from "pptxgenjs";
-import logoUnivalleUrl from "../assets/images/logounivalle.svg";
+import masterPortadaUrl from "../assets/images/slide-master-portada.png";
+import masterResumenUrl from "../assets/images/slide-master-resumen.png";
+import masterDetalleUrl from "../assets/images/slide-master-detalle.png";
+import introRocketUrl from "../assets/images/slide-intro-rocket.png";
+import generalRocketUrl from "../assets/images/slide-general-rocket.png";
+import ejesStackUrl from "../assets/images/slide-ejes-stack.png";
+import escuelasBannersUrl from "../assets/images/slide-escuelas-banners.png";
+
+const FONT_FACE = "Arial";
 
 const COLORS = {
-  primary: "B71C1C", // Univalle red
-  primaryDark: "7F0000",
-  secondary: "1E3A5F",
+  primary: "980000", // Univalle institutional dark red (2025 template)
+  primaryLight: "E06666", // Strategy table header coral-red
+  headerSummary: "EA9999", // Summary table header soft rose
+  secondary: "1F2937",
   accent: "1976D2",
-  bgLight: "F8F9FA",
+  bgLight: "FFFFFF",
+  cardBg: "F3F3F3", // KPI cards & totals
   white: "FFFFFF",
   textDark: "1F2937",
-  textMuted: "6B7280",
+  textMuted: "595959",
   border: "D1D5DB",
-  headerBg: "1E3A5F",
-  rowAlt: "F3F4F6",
-  totalBg: "E5E7EB",
+  headerBg: "E06666",
+  rowAlt: "F9FAFB",
+  totalBg: "F3F3F3",
   // Execution color ranges
   superior: "90EE90",
   alto: "ADD8E6",
@@ -23,8 +33,8 @@ const COLORS = {
 };
 
 const CHART_PALETTE = [
-  "1E3A5F",
-  "B71C1C",
+  "980000",
+  "E06666",
   "1976D2",
   "2E7D32",
   "ED6C02",
@@ -53,6 +63,11 @@ const normalize = (value) =>
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ");
+
+const stripAccents = (value) =>
+  normalize(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
 const parseSheetNumber = (value) => {
   if (value === "Sin registro") return "Sin registro";
@@ -116,92 +131,55 @@ const getColorForPercent = (percentStr) => {
 };
 
 /**
- * Converts the imported SVG logo URL into a crisp PNG data URL for PowerPoint.
+ * Loads a bundled image asset URL as a base64 data URL for PptxGenJS slide masters.
  */
-const loadLogoAsPngDataUrl = () =>
-  new Promise((resolve) => {
-    try {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        const width = 960;
-        const height = 108;
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(null);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/png"));
-      };
-      img.onerror = () => resolve(null);
-      img.src = logoUnivalleUrl;
-    } catch {
-      resolve(null);
-    }
-  });
+const loadImageAsDataUrl = async (assetUrl) => {
+  try {
+    const response = await fetch(assetUrl);
+    const blob = await response.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result || null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+};
 
 const addSlideHeader = (slide, title, subtitle, pageNum) => {
-  // Top accent bar
-  slide.addShape("rect", {
-    x: 0,
-    y: 0,
-    w: 13.333,
-    h: 0.12,
-    fill: { color: COLORS.primary },
-    line: { color: COLORS.primary },
-  });
-
-  // Title (auto-wraps cleanly if long)
+  // Title positioned to the right of the top-left Univalle Facultad de Salud logo
   slide.addText(title, {
-    x: 0.5,
-    y: 0.24,
-    w: 12.333,
-    h: 0.62,
-    fontSize: 14,
+    x: 1.85,
+    y: 0.25,
+    w: 10.95,
+    h: subtitle ? 0.58 : 0.85,
+    fontSize: subtitle ? 18 : 15,
     bold: true,
     color: COLORS.secondary,
-    fontFace: "Calibri",
+    fontFace: FONT_FACE,
     valign: "top",
   });
 
   if (subtitle) {
     slide.addText(subtitle, {
-      x: 0.5,
-      y: 0.9,
-      w: 12.333,
-      h: 0.26,
+      x: 1.85,
+      y: 0.85,
+      w: 10.95,
+      h: 0.28,
       fontSize: 10,
       color: COLORS.textMuted,
-      fontFace: "Calibri",
+      fontFace: FONT_FACE,
+    });
+    slide.addShape("line", {
+      x: 0.5,
+      y: 1.2,
+      w: 12.333,
+      h: 0,
+      line: { color: COLORS.border, width: 0.75 },
     });
   }
-
-  // Divider line
-  slide.addShape("line", {
-    x: 0.5,
-    y: 1.22,
-    w: 12.333,
-    h: 0,
-    line: { color: COLORS.border, width: 1 },
-  });
-
-  // Footer
-  slide.addText(
-    "Oficina de Planeación — Facultad de Salud | Universidad del Valle",
-    {
-      x: 0.5,
-      y: 7.12,
-      w: 8.5,
-      h: 0.25,
-      fontSize: 9,
-      color: COLORS.textMuted,
-      fontFace: "Calibri",
-    },
-  );
 
   if (pageNum) {
     slide.addText(`Página ${pageNum}`, {
@@ -212,7 +190,7 @@ const addSlideHeader = (slide, title, subtitle, pageNum) => {
       fontSize: 9,
       color: COLORS.textMuted,
       align: "right",
-      fontFace: "Calibri",
+      fontFace: FONT_FACE,
     });
   }
 };
@@ -530,206 +508,6 @@ const buildConsolidatedData = ({
   };
 };
 
-const addDependencySectionSlides = (pptx, title, stats, year, getPageNum) => {
-  const { list, totals } = stats;
-
-  // Slide A: Summary Table (paginated if > 13 rows)
-  const MAX_ROWS_PER_SLIDE = 13;
-  const chunks = [];
-  for (let i = 0; i < list.length; i += MAX_ROWS_PER_SLIDE) {
-    chunks.push(list.slice(i, i + MAX_ROWS_PER_SLIDE));
-  }
-  if (chunks.length === 0) chunks.push([]);
-
-  chunks.forEach((chunk, chunkIdx) => {
-    const slide = pptx.addSlide();
-    const isLast = chunkIdx === chunks.length - 1;
-    addSlideHeader(
-      slide,
-      `${title} — Resumen de Indicadores y Avance (${year})`,
-      chunks.length > 1
-        ? `Consolidado completo (Parte ${chunkIdx + 1} de ${chunks.length})`
-        : "Consolidado completo por dependencia",
-      getPageNum(),
-    );
-
-    const rows = [
-      [
-        {
-          text: title,
-          options: {
-            bold: true,
-            color: COLORS.white,
-            fill: { color: COLORS.headerBg },
-          },
-        },
-        {
-          text: "# Indicadores",
-          options: {
-            bold: true,
-            color: COLORS.white,
-            fill: { color: COLORS.headerBg },
-            align: "center",
-          },
-        },
-        {
-          text: "Meta Planeada",
-          options: {
-            bold: true,
-            color: COLORS.white,
-            fill: { color: COLORS.headerBg },
-            align: "right",
-          },
-        },
-        {
-          text: "Meta Ejecutada",
-          options: {
-            bold: true,
-            color: COLORS.white,
-            fill: { color: COLORS.headerBg },
-            align: "right",
-          },
-        },
-        {
-          text: "% Avance",
-          options: {
-            bold: true,
-            color: COLORS.white,
-            fill: { color: COLORS.headerBg },
-            align: "center",
-          },
-        },
-      ],
-    ];
-
-    chunk.forEach((item, idx) => {
-      const bg = idx % 2 === 1 ? COLORS.rowAlt : COLORS.white;
-      rows.push([
-        { text: item.nombre, options: { fill: { color: bg } } },
-        {
-          text: String(item.rawCount),
-          options: { fill: { color: bg }, align: "center" },
-        },
-        {
-          text: formatNumber(item.planned),
-          options: { fill: { color: bg }, align: "right" },
-        },
-        {
-          text: formatNumber(item.executed),
-          options: { fill: { color: bg }, align: "right" },
-        },
-        {
-          text: item.execPercentStr,
-          options: {
-            bold: true,
-            fill: { color: getColorForPercent(item.execPercentStr) },
-            align: "center",
-          },
-        },
-      ]);
-    });
-
-    if (isLast) {
-      rows.push([
-        {
-          text: `TOTAL ${title.toUpperCase()}`,
-          options: { bold: true, fill: { color: COLORS.totalBg } },
-        },
-        {
-          text: String(totals.numIndicadores),
-          options: {
-            bold: true,
-            fill: { color: COLORS.totalBg },
-            align: "center",
-          },
-        },
-        {
-          text: formatNumber(totals.planned),
-          options: {
-            bold: true,
-            fill: { color: COLORS.totalBg },
-            align: "right",
-          },
-        },
-        {
-          text: formatNumber(totals.executed),
-          options: {
-            bold: true,
-            fill: { color: COLORS.totalBg },
-            align: "right",
-          },
-        },
-        {
-          text: totals.execPercentStr,
-          options: {
-            bold: true,
-            fill: { color: getColorForPercent(totals.execPercentStr) },
-            align: "center",
-          },
-        },
-      ]);
-    }
-
-    slide.addTable(rows, {
-      x: 0.5,
-      y: 1.35,
-      w: 12.333,
-      colW: [5.5, 1.5, 1.8, 1.8, 1.733],
-      fontSize: 10,
-      fontFace: "Calibri",
-      color: COLORS.textDark,
-      border: { pt: 0.5, color: COLORS.border },
-      valign: "middle",
-      rowH: 0.36,
-    });
-  });
-
-  // Slide B: Pie Chart ONLY for % de Avance (no indicator count pie chart)
-  if (list.length > 0) {
-    const chartSlide = pptx.addSlide();
-    addSlideHeader(
-      chartSlide,
-      `${title} — Gráfico de Torta de Avance (${year})`,
-      `Porcentaje de ejecución por ${title.toLowerCase()} (Total global: ${totals.execPercentStr})`,
-      getPageNum(),
-    );
-
-    const labels = list.map((i) =>
-      i.nombre.length > 34 ? `${i.nombre.slice(0, 32)}...` : i.nombre,
-    );
-
-    chartSlide.addChart(
-      pptx.ChartType.pie,
-      [
-        {
-          name: "% Avance",
-          labels,
-          values: list.map((i) =>
-            i.execPercentNum > 0 ? i.execPercentNum : 0.01,
-          ),
-        },
-      ],
-      {
-        x: 1.5,
-        y: 1.2,
-        w: 10.3,
-        h: 5.7,
-        showTitle: true,
-        title: `% de Avance por ${title === "Oficinas" ? "Oficina" : "Escuela"}`,
-        titleFontSize: 13,
-        titleColor: COLORS.secondary,
-        showLegend: true,
-        legendPos: "r",
-        legendFontSize: 9,
-        showValue: true,
-        dataLabelColor: COLORS.white,
-        dataLabelFontSize: 10,
-        chartColors: CHART_PALETTE.slice(0, list.length),
-      },
-    );
-  }
-};
-
 export const exportConsolidatedToPptx = async ({
   indicators,
   ejesCatalog,
@@ -738,15 +516,31 @@ export const exportConsolidatedToPptx = async ({
   metas,
   avances,
   selectedYear,
+  download = true,
 }) => {
-  const logoPngDataUrl = await loadLogoAsPngDataUrl();
+  const [
+    portadaBg,
+    resumenBg,
+    detalleBg,
+    introRocketImg,
+    generalRocketImg,
+    ejesStackImg,
+    escuelasBannersImg,
+  ] = await Promise.all([
+    loadImageAsDataUrl(masterPortadaUrl),
+    loadImageAsDataUrl(masterResumenUrl),
+    loadImageAsDataUrl(masterDetalleUrl),
+    loadImageAsDataUrl(introRocketUrl),
+    loadImageAsDataUrl(generalRocketUrl),
+    loadImageAsDataUrl(ejesStackUrl),
+    loadImageAsDataUrl(escuelasBannersUrl),
+  ]);
 
   const {
     oficinasStats,
     escuelasStats,
     globalDepTotals,
     ejesStats,
-    indicatorColorCounts,
     detailTree,
   } = buildConsolidatedData({
     indicators,
@@ -763,6 +557,19 @@ export const exportConsolidatedToPptx = async ({
   pptx.author = "Oficina de Planeación - Facultad de Salud";
   pptx.title = `Cumplimiento Metas - Matriz de Direccionamiento Estratégico ${selectedYear}`;
 
+  pptx.defineSlideMaster({
+    title: "MASTER_PORTADA",
+    background: portadaBg ? { data: portadaBg } : { color: COLORS.bgLight },
+  });
+  pptx.defineSlideMaster({
+    title: "MASTER_RESUMEN",
+    background: resumenBg ? { data: resumenBg } : { color: COLORS.bgLight },
+  });
+  pptx.defineSlideMaster({
+    title: "MASTER_DETALLE",
+    background: detalleBg ? { data: detalleBg } : { color: COLORS.bgLight },
+  });
+
   let pageCounter = 0;
   const nextPage = () => {
     pageCounter += 1;
@@ -770,617 +577,592 @@ export const exportConsolidatedToPptx = async ({
   };
 
   // =========================================================================
-  // 1. COVER SLIDE (Presentation only, NO figures)
+  // 1. PORTADA (Slide 1 de la plantilla 2025)
   // =========================================================================
-  const cover = pptx.addSlide();
-  cover.background = { color: COLORS.bgLight };
-
-  // Left vertical red accent bar
-  cover.addShape("rect", {
-    x: 0,
-    y: 0,
-    w: 0.45,
-    h: 7.5,
-    fill: { color: COLORS.primary },
-    line: { color: COLORS.primary },
-  });
-
-  // Top-right University Logo
-  if (logoPngDataUrl) {
-    cover.addImage({
-      data: logoPngDataUrl,
-      x: 9.0,
-      y: 0.45,
-      w: 3.85,
-      h: 0.433,
-    });
-  }
-
-  // Main Cover Title
+  const cover = pptx.addSlide({ masterName: "MASTER_PORTADA" });
   cover.addText(
     [
       {
-        text: "Cumplimiento Metas - Matriz de Direccionamiento Estratégico\n",
-        options: {
-          fontSize: 32,
-          bold: true,
-          color: COLORS.secondary,
-          breakLine: true,
-        },
+        text: "Cumplimiento Metas - Matriz de Direccionamiento Estratégico",
+        options: { fontSize: 30, bold: true, color: COLORS.secondary, breakLine: true },
       },
       {
-        text: "Facultad de Salud\n",
-        options: {
-          fontSize: 28,
-          bold: true,
-          color: COLORS.primary,
-          breakLine: true,
-        },
+        text: "Facultad de Salud",
+        options: { fontSize: 28, bold: true, color: COLORS.primary, breakLine: true },
       },
       {
         text: `${selectedYear}`,
-        options: {
-          fontSize: 26,
-          bold: true,
-          color: COLORS.secondary,
-        },
+        options: { fontSize: 28, bold: true, color: COLORS.secondary },
       },
     ],
     {
-      x: 1.0,
-      y: 2.0,
-      w: 11.4,
-      h: 2.4,
-      fontFace: "Calibri",
+      x: 3.24,
+      y: 3.1,
+      w: 8.51,
+      h: 2.5,
+      fontFace: FONT_FACE,
+      align: "center",
       valign: "top",
     },
   );
-
-  // Decorative divider
-  cover.addShape("rect", {
-    x: 1.0,
-    y: 4.55,
-    w: 3.2,
-    h: 0.06,
-    fill: { color: COLORS.primary },
-    line: { color: COLORS.primary },
-  });
-
-  // Subtitle below title
   cover.addText(
     "Informe elaborado por la oficina de planeación facultad de salud",
     {
-      x: 1.0,
-      y: 4.85,
-      w: 11.0,
-      h: 0.45,
+      x: 3.24,
+      y: 6.2,
+      w: 8.51,
+      h: 0.6,
       fontSize: 15,
       color: COLORS.textMuted,
-      fontFace: "Calibri",
+      fontFace: FONT_FACE,
     },
   );
 
   // =========================================================================
-  // 2. TOTALES GENERALES (SUMA DE OFICINAS Y ESCUELAS) - Sin gráfica de avance global
+  // 2. INTRODUCCIÓN VISUAL (Slide 2 de la plantilla 2025)
   // =========================================================================
-  const totalsSlide = pptx.addSlide();
+  const introSlide = pptx.addSlide({ masterName: "MASTER_PORTADA" });
+  introSlide.background = { color: COLORS.white };
+  introSlide.addText(
+    `Cumplimiento Metas - Matriz de Direccionamiento Estratégico\nFacultad de Salud\n${selectedYear}`,
+    {
+      x: 0.74,
+      y: 0.14,
+      w: 11.86,
+      h: 1.36,
+      fontSize: 26,
+      bold: true,
+      color: COLORS.secondary,
+      fontFace: FONT_FACE,
+      align: "center",
+      valign: "middle",
+    },
+  );
+  if (introRocketImg) {
+    introSlide.addImage({
+      data: introRocketImg,
+      x: 2.59,
+      y: 1.62,
+      w: 8.16,
+      h: 5.8,
+    });
+  }
+  nextPage();
+
+  // =========================================================================
+  // 3. CUMPLIMIENTO GENERAL DE LA FACULTAD DE SALUD (Slide 3 de 2025)
+  // =========================================================================
+  const generalSlide = pptx.addSlide({ masterName: "MASTER_PORTADA" });
+  generalSlide.background = { color: COLORS.white };
+  generalSlide.addText("Cumplimiento General de la Facultad de Salud", {
+    x: 0.75,
+    y: 0.22,
+    w: 11.86,
+    h: 0.62,
+    fontSize: 28,
+    bold: true,
+    color: COLORS.secondary,
+    fontFace: FONT_FACE,
+  });
+  if (generalRocketImg) {
+    generalSlide.addImage({
+      data: generalRocketImg,
+      x: 4.18,
+      y: 1.37,
+      w: 9.15,
+      h: 6.13,
+    });
+  }
+  generalSlide.addText("Número de indicadores ejecutados", {
+    x: 0.83,
+    y: 1.83,
+    w: 3.11,
+    h: 0.73,
+    fontSize: 14,
+    color: COLORS.textDark,
+    fontFace: FONT_FACE,
+  });
+  generalSlide.addTable(
+    [
+      [
+        {
+          text: String(globalDepTotals.numIndicadores),
+          options: {
+            fontSize: 32,
+            bold: true,
+            color: COLORS.primary,
+            align: "center",
+            valign: "middle",
+            fill: { color: COLORS.cardBg },
+          },
+        },
+      ],
+    ],
+    {
+      x: 0.83,
+      y: 2.56,
+      w: 3.11,
+      h: 0.88,
+      fontFace: FONT_FACE,
+      border: { pt: 0.75, color: COLORS.border },
+    },
+  );
+  generalSlide.addText("Porcentaje de cumplimiento", {
+    x: 3.35,
+    y: 4.14,
+    w: 3.52,
+    h: 0.73,
+    fontSize: 14,
+    color: COLORS.textDark,
+    fontFace: FONT_FACE,
+  });
+  generalSlide.addTable(
+    [
+      [
+        {
+          text: globalDepTotals.execPercentStr,
+          options: {
+            fontSize: 32,
+            bold: true,
+            color: COLORS.primary,
+            align: "center",
+            valign: "middle",
+            fill: { color: COLORS.cardBg },
+          },
+        },
+      ],
+    ],
+    {
+      x: 3.35,
+      y: 4.87,
+      w: 3.52,
+      h: 0.88,
+      fontFace: FONT_FACE,
+      border: { pt: 0.75, color: COLORS.border },
+    },
+  );
+  nextPage();
+
+  // =========================================================================
+  // 4. CUMPLIMIENTO POR EJES ESTRATÉGICOS (Slide 4 modificada por el usuario)
+  // =========================================================================
+  const ejesOverviewSlide = pptx.addSlide({ masterName: "MASTER_PORTADA" });
+  ejesOverviewSlide.background = { color: COLORS.white };
+  ejesOverviewSlide.addText("Cumplimiento por Ejes Estratégicos", {
+    x: 0.75,
+    y: 0.22,
+    w: 11.86,
+    h: 0.62,
+    fontSize: 28,
+    bold: true,
+    color: COLORS.secondary,
+    fontFace: FONT_FACE,
+  });
+  if (ejesStackImg) {
+    ejesOverviewSlide.addImage({
+      data: ejesStackImg,
+      x: 4.28,
+      y: 1.42,
+      w: 4.78,
+      h: 4.66,
+    });
+  }
+
+  const ejeLayoutSlots = [
+    // Eje 1 (bottom-right)
+    { tx: 9.15, ty: 5.08, tw: 2.57, th: 0.73, bx: 9.15, by: 5.81, bw: 2.57, bh: 0.58 },
+    // Eje 2 (bottom-left)
+    { tx: 1.70, ty: 4.32, tw: 2.57, th: 0.73, bx: 1.70, by: 5.05, bw: 2.57, bh: 0.58 },
+    // Eje 3 (mid-right)
+    { tx: 9.15, ty: 3.58, tw: 2.57, th: 0.73, bx: 9.15, by: 4.32, bw: 2.57, bh: 0.58 },
+    // Eje 4 (top-left)
+    { tx: 1.70, ty: 2.45, tw: 2.57, th: 0.73, bx: 1.70, by: 3.18, bw: 2.57, bh: 0.58 },
+    // Eje 5 (top-right)
+    { tx: 9.15, ty: 1.38, tw: 2.57, th: 1.22, bx: 9.15, by: 2.60, bw: 2.57, bh: 0.58 },
+  ];
+
+  ejeLayoutSlots.forEach((slot, idx) => {
+    const eje = ejesStats[idx];
+    if (!eje) return;
+    ejesOverviewSlide.addText(eje.ejeNombre, {
+      x: slot.tx,
+      y: slot.ty,
+      w: slot.tw,
+      h: slot.th,
+      fontSize: 11,
+      bold: true,
+      color: COLORS.textDark,
+      fontFace: FONT_FACE,
+      valign: "bottom",
+    });
+    ejesOverviewSlide.addTable(
+      [
+        [
+          {
+            text: String(eje.numIndicadores),
+            options: {
+              fontSize: 13,
+              bold: true,
+              color: COLORS.textDark,
+              align: "center",
+              valign: "middle",
+              fill: { color: COLORS.white },
+            },
+          },
+          {
+            text: eje.execPercentStr,
+            options: {
+              fontSize: 13,
+              bold: true,
+              color: COLORS.primary,
+              align: "center",
+              valign: "middle",
+              fill: { color: COLORS.white },
+            },
+          },
+        ],
+      ],
+      {
+        x: slot.bx,
+        y: slot.by,
+        w: slot.bw,
+        h: slot.bh,
+        fontFace: FONT_FACE,
+        border: { pt: 0.75, color: COLORS.border },
+      },
+    );
+  });
+  nextPage();
+
+  // =========================================================================
+  // 5. CUMPLIMIENTO POR ESCUELAS DE LA FACULTAD DE SALUD (Slide 5 de 2025)
+  // =========================================================================
+  const escuelasBannerSlide = pptx.addSlide({ masterName: "MASTER_PORTADA" });
+  escuelasBannerSlide.background = { color: COLORS.white };
+  escuelasBannerSlide.addText("Cumplimiento por Escuelas de la Facultad de Salud", {
+    x: 0.75,
+    y: 0.22,
+    w: 11.86,
+    h: 0.62,
+    fontSize: 28,
+    bold: true,
+    color: COLORS.secondary,
+    fontFace: FONT_FACE,
+  });
+  if (escuelasBannersImg) {
+    escuelasBannerSlide.addImage({
+      data: escuelasBannersImg,
+      x: 0.63,
+      y: 1.47,
+      w: 12.09,
+      h: 4.64,
+    });
+  }
+
+  const schoolBannerSlots = [
+    { key: "bacteriolog", x: 0.89, y: 2.96 },
+    { key: "ciencias b", x: 2.55, y: 3.15 },
+    { key: "enfermer", x: 4.22, y: 2.97 },
+    { key: "medicina", x: 5.94, y: 3.15 },
+    { key: "odontolog", x: 7.65, y: 2.91 },
+    { key: "rehabilitac", x: 9.37, y: 3.15 },
+    { key: "salud p", x: 11.09, y: 2.91 },
+  ];
+
+  schoolBannerSlots.forEach((slot) => {
+    const match = escuelasStats.list.find((item) =>
+      stripAccents(item.nombre).includes(slot.key),
+    );
+    if (!match) return;
+    escuelasBannerSlide.addTable(
+      [
+        [
+          {
+            text: String(match.rawCount),
+            options: {
+              fontSize: 11,
+              bold: true,
+              color: COLORS.white,
+              align: "center",
+              valign: "middle",
+            },
+          },
+          {
+            text: match.execPercentStr,
+            options: {
+              fontSize: 11,
+              bold: true,
+              color: COLORS.white,
+              align: "center",
+              valign: "middle",
+            },
+          },
+        ],
+      ],
+      {
+        x: slot.x,
+        y: slot.y,
+        w: 1.28,
+        h: 0.5,
+        fontFace: FONT_FACE,
+        border: { pt: 1, color: COLORS.white },
+      },
+    );
+  });
+  nextPage();
+
+  // =========================================================================
+  // 6. INDICADORES Y PORCENTAJE DE EJECUCIÓN POR ESCUELAS (Slide 6 de 2025)
+  // =========================================================================
+  const escuelasDetailSlide = pptx.addSlide({ masterName: "MASTER_RESUMEN" });
   addSlideHeader(
-    totalsSlide,
-    `Totales Consolidados — Oficinas y Escuelas (${selectedYear})`,
-    "Suma total de indicadores, metas y porcentaje de avance global",
+    escuelasDetailSlide,
+    "Indicadores y porcentaje de ejecución por escuelas",
+    "",
     nextPage(),
   );
 
-  const totalsTableRows = [
+  const escRows = [
     [
       {
-        text: "Tipo de Dependencia",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-        },
+        text: "DEPENDENCIA",
+        options: { bold: true, color: COLORS.textDark, fill: { color: COLORS.headerSummary } },
       },
       {
-        text: "# Dependencias",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
+        text: "NÚMERO DE INDICADORES",
+        options: { bold: true, color: COLORS.textDark, fill: { color: COLORS.headerSummary }, align: "center" },
       },
       {
-        text: "# Indicadores",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
-      },
-      {
-        text: "Meta Planeada",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "right",
-        },
-      },
-      {
-        text: "Meta Ejecutada",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "right",
-        },
-      },
-      {
-        text: "% Avance",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
+        text: "PORCENTAJE DE EJECUCIÓN",
+        options: { bold: true, color: COLORS.textDark, fill: { color: COLORS.headerSummary }, align: "center" },
       },
     ],
-    [
-      { text: "Oficinas", options: { bold: true } },
-      {
-        text: String(oficinasStats.list.length),
-        options: { align: "center" },
-      },
-      {
-        text: String(oficinasStats.totals.numIndicadores),
-        options: { align: "center" },
-      },
-      {
-        text: formatNumber(oficinasStats.totals.planned),
-        options: { align: "right" },
-      },
-      {
-        text: formatNumber(oficinasStats.totals.executed),
-        options: { align: "right" },
-      },
-      {
-        text: oficinasStats.totals.execPercentStr,
-        options: {
-          bold: true,
-          align: "center",
-          fill: {
-            color: getColorForPercent(oficinasStats.totals.execPercentStr),
+    ...escuelasStats.list.map((item, idx) => {
+      const bg = idx % 2 === 1 ? COLORS.rowAlt : COLORS.white;
+      return [
+        { text: item.nombre, options: { fill: { color: bg } } },
+        { text: String(item.rawCount), options: { fill: { color: bg }, align: "center" } },
+        {
+          text: item.execPercentStr,
+          options: {
+            bold: true,
+            fill: { color: getColorForPercent(item.execPercentStr) },
+            align: "center",
           },
         },
-      },
-    ],
+      ];
+    }),
     [
-      {
-        text: "Escuelas",
-        options: { bold: true, fill: { color: COLORS.rowAlt } },
-      },
-      {
-        text: String(escuelasStats.list.length),
-        options: { align: "center", fill: { color: COLORS.rowAlt } },
-      },
-      {
-        text: String(escuelasStats.totals.numIndicadores),
-        options: { align: "center", fill: { color: COLORS.rowAlt } },
-      },
-      {
-        text: formatNumber(escuelasStats.totals.planned),
-        options: { align: "right", fill: { color: COLORS.rowAlt } },
-      },
-      {
-        text: formatNumber(escuelasStats.totals.executed),
-        options: { align: "right", fill: { color: COLORS.rowAlt } },
-      },
+      { text: "Total", options: { bold: true, fill: { color: COLORS.totalBg } } },
+      { text: String(escuelasStats.totals.numIndicadores), options: { bold: true, fill: { color: COLORS.totalBg }, align: "center" } },
       {
         text: escuelasStats.totals.execPercentStr,
         options: {
           bold: true,
+          fill: { color: getColorForPercent(escuelasStats.totals.execPercentStr) },
           align: "center",
-          fill: {
-            color: getColorForPercent(escuelasStats.totals.execPercentStr),
+        },
+      },
+    ],
+  ];
+
+  escuelasDetailSlide.addTable(escRows, {
+    x: 0.5,
+    y: 1.45,
+    w: 5.75,
+    colW: [2.75, 1.45, 1.55],
+    fontSize: 10,
+    fontFace: FONT_FACE,
+    color: COLORS.textDark,
+    border: { pt: 0.5, color: COLORS.border },
+    valign: "middle",
+    rowH: 0.38,
+  });
+
+  if (escuelasStats.list.length > 0) {
+    escuelasDetailSlide.addChart(
+      pptx.ChartType.bar,
+      [
+        {
+          name: "Indicadores",
+          labels: escuelasStats.list.map((i) =>
+            i.nombre.length > 22 ? `${i.nombre.slice(0, 20)}...` : i.nombre,
+          ),
+          values: escuelasStats.list.map((i) => i.rawCount),
+        },
+      ],
+      {
+        x: 6.45,
+        y: 1.45,
+        w: 6.4,
+        h: 5.1,
+        barDir: "col",
+        showTitle: false,
+        showLegend: false,
+        showValue: true,
+        dataLabelColor: COLORS.textDark,
+        dataLabelFontSize: 9,
+        chartColors: ["3B82F6"],
+        catAxisLabelFontSize: 8.5,
+        valAxisLabelFontSize: 8.5,
+      },
+    );
+  }
+
+  // =========================================================================
+  // 7. INDICADORES Y PORCENTAJE DE EJECUCIÓN POR OFICINAS (Slide 7 de 2025)
+  // =========================================================================
+  const oficinasDetailSlide = pptx.addSlide({ masterName: "MASTER_RESUMEN" });
+  addSlideHeader(
+    oficinasDetailSlide,
+    "Indicadores y porcentaje de ejecución por oficinas",
+    "",
+    nextPage(),
+  );
+
+  if (oficinasStats.list.length > 0) {
+    oficinasDetailSlide.addChart(
+      pptx.ChartType.pie,
+      [
+        {
+          name: "Indicadores",
+          labels: oficinasStats.list.map((i) => i.nombre),
+          values: oficinasStats.list.map((i) => i.rawCount),
+        },
+      ],
+      {
+        x: 0.7,
+        y: 1.55,
+        w: 5.9,
+        h: 4.85,
+        showTitle: false,
+        showLegend: true,
+        legendPos: "b",
+        legendFontSize: 8,
+        showValue: true,
+        dataLabelColor: COLORS.textDark,
+        dataLabelFontSize: 9,
+        chartColors: CHART_PALETTE.slice(0, oficinasStats.list.length),
+      },
+    );
+  }
+
+  const ofiRows = [
+    [
+      {
+        text: "DEPENDENCIA",
+        options: { bold: true, color: COLORS.textDark, fill: { color: COLORS.headerSummary } },
+      },
+      {
+        text: "# INDICADORES",
+        options: { bold: true, color: COLORS.textDark, fill: { color: COLORS.headerSummary }, align: "center" },
+      },
+      {
+        text: "% EJECUCIÓN",
+        options: { bold: true, color: COLORS.textDark, fill: { color: COLORS.headerSummary }, align: "center" },
+      },
+    ],
+    ...oficinasStats.list.map((item, idx) => {
+      const bg = idx % 2 === 1 ? COLORS.rowAlt : COLORS.white;
+      return [
+        { text: item.nombre, options: { fill: { color: bg } } },
+        { text: String(item.rawCount), options: { fill: { color: bg }, align: "center" } },
+        {
+          text: item.execPercentStr,
+          options: {
+            bold: true,
+            fill: { color: getColorForPercent(item.execPercentStr) },
+            align: "center",
           },
         },
-      },
-    ],
+      ];
+    }),
     [
+      { text: "Total", options: { bold: true, fill: { color: COLORS.totalBg } } },
+      { text: String(oficinasStats.totals.numIndicadores), options: { bold: true, fill: { color: COLORS.totalBg }, align: "center" } },
       {
-        text: "TOTAL GENERAL (Oficinas + Escuelas)",
-        options: { bold: true, fill: { color: COLORS.totalBg } },
-      },
-      {
-        text: String(oficinasStats.list.length + escuelasStats.list.length),
+        text: oficinasStats.totals.execPercentStr,
         options: {
           bold: true,
+          fill: { color: getColorForPercent(oficinasStats.totals.execPercentStr) },
           align: "center",
-          fill: { color: COLORS.totalBg },
-        },
-      },
-      {
-        text: String(globalDepTotals.numIndicadores),
-        options: {
-          bold: true,
-          align: "center",
-          fill: { color: COLORS.totalBg },
-        },
-      },
-      {
-        text: formatNumber(globalDepTotals.planned),
-        options: {
-          bold: true,
-          align: "right",
-          fill: { color: COLORS.totalBg },
-        },
-      },
-      {
-        text: formatNumber(globalDepTotals.executed),
-        options: {
-          bold: true,
-          align: "right",
-          fill: { color: COLORS.totalBg },
-        },
-      },
-      {
-        text: globalDepTotals.execPercentStr,
-        options: {
-          bold: true,
-          align: "center",
-          fill: { color: getColorForPercent(globalDepTotals.execPercentStr) },
         },
       },
     ],
   ];
 
-  totalsSlide.addTable(totalsTableRows, {
-    x: 0.5,
-    y: 1.25,
-    w: 12.333,
-    colW: [3.6, 1.6, 1.6, 1.9, 1.9, 1.733],
-    fontSize: 11,
-    fontFace: "Calibri",
+  oficinasDetailSlide.addTable(ofiRows, {
+    x: 7.05,
+    y: 1.28,
+    w: 5.85,
+    colW: [3.25, 1.25, 1.35],
+    fontSize: 8.5,
+    fontFace: FONT_FACE,
     color: COLORS.textDark,
     border: { pt: 0.5, color: COLORS.border },
     valign: "middle",
-    rowH: 0.45,
+    rowH: 0.28,
   });
 
-  // Centered pie chart for Oficinas vs. Escuelas indicator distribution
-  totalsSlide.addChart(
-    pptx.ChartType.pie,
-    [
-      {
-        name: "Indicadores",
-        labels: ["Oficinas", "Escuelas"],
-        values: [
-          oficinasStats.totals.numIndicadores || 0.01,
-          escuelasStats.totals.numIndicadores || 0.01,
-        ],
-      },
-    ],
-    {
-      x: 3.1,
-      y: 3.3,
-      w: 7.1,
-      h: 3.6,
-      showTitle: true,
-      title: "Distribución de Indicadores (Oficinas vs. Escuelas)",
-      titleFontSize: 12,
-      titleColor: COLORS.secondary,
-      showLegend: true,
-      legendPos: "b",
-      showPercent: true,
-      showValue: true,
-      dataLabelColor: COLORS.white,
-      chartColors: [COLORS.accent, "2E7D32"],
-    },
-  );
-
   // =========================================================================
-  // 3. OFICINAS & ESCUELAS (TABLES + % AVANCE PIE CHART ONLY)
+  // 8. EJES MDE (Slide 8 de 2025 — espaciado uniforme sin saltos extra)
   // =========================================================================
-  addDependencySectionSlides(
-    pptx,
-    "Oficinas",
-    oficinasStats,
-    selectedYear,
-    nextPage,
-  );
-  addDependencySectionSlides(
-    pptx,
-    "Escuelas",
-    escuelasStats,
-    selectedYear,
-    nextPage,
-  );
-
-  // =========================================================================
-  // 4. PORCENTAJE DE AVANCE POR EJE (Sin gráfico de barras)
-  // =========================================================================
-  const ejesSlide = pptx.addSlide();
+  const ejesIndexSlide = pptx.addSlide({ masterName: "MASTER_RESUMEN" });
   addSlideHeader(
-    ejesSlide,
-    `Porcentaje de Avance por Eje (${selectedYear})`,
-    "Consolidado de indicadores y ejecución por eje estratégico",
+    ejesIndexSlide,
+    "Información de cumplimiento por ejes estratégicos",
+    "",
     nextPage(),
   );
 
-  const ejeRows = [
-    [
-      {
-        text: "Eje",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-        },
-      },
-      {
-        text: "# Indicadores",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
-      },
-      {
-        text: "Meta Planeada",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "right",
-        },
-      },
-      {
-        text: "Meta Ejecutada",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "right",
-        },
-      },
-      {
-        text: "% Avance",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
-      },
-    ],
-  ];
-
-  ejesStats.forEach((eje, idx) => {
-    const bg = idx % 2 === 1 ? COLORS.rowAlt : COLORS.white;
-    ejeRows.push([
-      { text: eje.ejeNombre, options: { fill: { color: bg } } },
-      {
-        text: String(eje.numIndicadores),
-        options: { fill: { color: bg }, align: "center" },
-      },
-      {
-        text: formatNumber(eje.planned),
-        options: { fill: { color: bg }, align: "right" },
-      },
-      {
-        text: formatNumber(eje.executed),
-        options: { fill: { color: bg }, align: "right" },
-      },
-      {
-        text: eje.execPercentStr,
-        options: {
-          bold: true,
-          fill: { color: getColorForPercent(eje.execPercentStr) },
-          align: "center",
-        },
-      },
-    ]);
+  ejesIndexSlide.addText(`EJES MDE ${selectedYear}`, {
+    x: 0.65,
+    y: 1.15,
+    w: 11.8,
+    h: 0.55,
+    fontSize: 22,
+    bold: true,
+    color: COLORS.secondary,
+    fontFace: FONT_FACE,
   });
 
-  ejesSlide.addTable(ejeRows, {
-    x: 0.5,
-    y: 1.25,
-    w: 12.333,
-    colW: [5.5, 1.5, 1.8, 1.8, 1.733],
-    fontSize: 11,
-    fontFace: "Calibri",
-    color: COLORS.textDark,
-    border: { pt: 0.5, color: COLORS.border },
-    valign: "middle",
-    rowH: 0.45,
-  });
+  if (ejesStats.length > 0) {
+    ejesIndexSlide.addText(
+      ejesStats.map((eje) => eje.ejeNombre).join("\n"),
+      {
+        x: 0.65,
+        y: 1.85,
+        w: 12.0,
+        h: 4.8,
+        fontSize: 17,
+        bold: true,
+        color: COLORS.primary,
+        fontFace: FONT_FACE,
+        valign: "top",
+      },
+    );
+  }
 
   // =========================================================================
-  // 5. TABLA DE INDICADORES POR RANGO DE EJECUCIÓN (Sin gráfico de torta)
-  // =========================================================================
-  const colorSlide = pptx.addSlide();
-  addSlideHeader(
-    colorSlide,
-    `Indicadores por Rango de Ejecución (${selectedYear})`,
-    "Distribución de indicadores consolidados según su porcentaje de avance",
-    nextPage(),
-  );
-
-  const totalColorIndicators = Object.values(indicatorColorCounts).reduce(
-    (sum, n) => sum + n,
-    0,
-  );
-
-  const colorDefinitions = [
-    {
-      label: "Mayores de 90%",
-      count: indicatorColorCounts.superior,
-      color: COLORS.superior,
-    },
-    {
-      label: "Entre 50% y 90%",
-      count: indicatorColorCounts.alto,
-      color: COLORS.alto,
-    },
-    {
-      label: "Entre 30% y 49%",
-      count: indicatorColorCounts.medio,
-      color: COLORS.medio,
-    },
-    {
-      label: "Entre 1% y 29%",
-      count: indicatorColorCounts.bajo,
-      color: COLORS.bajo,
-    },
-    {
-      label: "Sin registro",
-      count: indicatorColorCounts.sinRegistro,
-      color: COLORS.sinRegistro,
-    },
-  ];
-
-  const colorRows = [
-    [
-      {
-        text: "Rango de Ejecución",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-        },
-      },
-      {
-        text: "Cantidad de Indicadores",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
-      },
-      {
-        text: "% del Total",
-        options: {
-          bold: true,
-          color: COLORS.white,
-          fill: { color: COLORS.headerBg },
-          align: "center",
-        },
-      },
-    ],
-  ];
-
-  colorDefinitions.forEach((item) => {
-    const pct = totalColorIndicators
-      ? `${((item.count / totalColorIndicators) * 100).toFixed(1).replace(".", ",")}%`
-      : "0,0%";
-    colorRows.push([
-      {
-        text: item.label,
-        options: { bold: true, fill: { color: item.color } },
-      },
-      {
-        text: String(item.count),
-        options: { bold: true, align: "center", fill: { color: item.color } },
-      },
-      {
-        text: pct,
-        options: { align: "center", fill: { color: item.color } },
-      },
-    ]);
-  });
-
-  colorRows.push([
-    {
-      text: "TOTAL INDICADORES",
-      options: { bold: true, fill: { color: COLORS.totalBg } },
-    },
-    {
-      text: String(totalColorIndicators),
-      options: { bold: true, align: "center", fill: { color: COLORS.totalBg } },
-    },
-    {
-      text: "100,0%",
-      options: { bold: true, align: "center", fill: { color: COLORS.totalBg } },
-    },
-  ]);
-
-  colorSlide.addTable(colorRows, {
-    x: 2.0,
-    y: 1.5,
-    w: 9.333,
-    colW: [4.333, 2.6, 2.4],
-    fontSize: 12,
-    fontFace: "Calibri",
-    color: COLORS.textDark,
-    border: { pt: 0.5, color: COLORS.border },
-    valign: "middle",
-    rowH: 0.58,
-  });
-
-  // =========================================================================
-  // 6. DETALLE POR EJE (Separador) -> ESTRATEGIA -> TABLA POR DEPENDENCIA
+  // 9. DETALLE POR EJE (Separador) -> ESTRATEGIA (Sin subtítulo) -> TABLA
   // =========================================================================
   const MAX_IND_ROWS_PER_TABLE = 11;
   const ROW_H = 0.36;
   const SLIDE_MAX_Y = 6.85;
 
   detailTree.forEach((ejeNode) => {
-    // Section separator slide for the Eje (Title ONLY, avoiding overlap on strategy slides)
-    const ejeSeparator = pptx.addSlide();
-    ejeSeparator.background = { color: COLORS.bgLight };
-    ejeSeparator.addShape("rect", {
-      x: 0,
-      y: 0,
-      w: 0.45,
-      h: 7.5,
-      fill: { color: COLORS.secondary },
-      line: { color: COLORS.secondary },
-    });
-    ejeSeparator.addText("DETALLE POR EJE ESTRATÉGICO", {
-      x: 1.0,
-      y: 2.2,
-      w: 11.0,
-      h: 0.4,
-      fontSize: 13,
-      bold: true,
-      color: COLORS.primary,
-      fontFace: "Calibri",
-    });
+    const ejeSeparator = pptx.addSlide({ masterName: "MASTER_PORTADA" });
     ejeSeparator.addText(ejeNode.ejeNombre, {
-      x: 1.0,
-      y: 2.7,
-      w: 11.3,
-      h: 1.4,
+      x: 3.24,
+      y: 3.11,
+      w: 8.51,
+      h: 2.37,
       fontSize: 30,
       bold: true,
       color: COLORS.secondary,
-      fontFace: "Calibri",
+      fontFace: FONT_FACE,
       valign: "top",
     });
-    ejeSeparator.addShape("rect", {
-      x: 1.0,
-      y: 4.35,
-      w: 3.0,
-      h: 0.06,
-      fill: { color: COLORS.primary },
-      line: { color: COLORS.primary },
-    });
-    ejeSeparator.addText(
-      `${ejeNode.estrategias.length} estrategia(s) convergente(s) — Año ${selectedYear}`,
-      {
-        x: 1.0,
-        y: 4.6,
-        w: 10.0,
-        h: 0.4,
-        fontSize: 14,
-        color: COLORS.textMuted,
-        fontFace: "Calibri",
-      },
-    );
     ejeSeparator.addText(`Página ${nextPage()}`, {
       x: 11.3,
       y: 7.12,
@@ -1389,24 +1171,24 @@ export const exportConsolidatedToPptx = async ({
       fontSize: 9,
       color: COLORS.textMuted,
       align: "right",
-      fontFace: "Calibri",
+      fontFace: FONT_FACE,
     });
 
-    // Strategy slides inside this Eje (header shows ONLY the Strategy title)
+    // Strategy slides inside this Eje (2025 Master 3 layout, NO subtitle)
     ejeNode.estrategias.forEach((estNode) => {
       let currentSlide = null;
-      let currentY = 1.4;
+      let currentY = 1.28;
 
       const startStrategySlide = (partLabel = "") => {
         const shortConvTitle = truncateStrategyTitle(estNode.convNombre);
-        currentSlide = pptx.addSlide();
+        currentSlide = pptx.addSlide({ masterName: "MASTER_DETALLE" });
         addSlideHeader(
           currentSlide,
           `${shortConvTitle}${partLabel}`,
-          `Avance consolidado de la estrategia: ${estNode.execPercentStr} | Meta planeada: ${formatNumber(estNode.planned)} | Meta ejecutada: ${formatNumber(estNode.executed)}`,
+          "",
           nextPage(),
         );
-        currentY = 1.4;
+        currentY = 1.28;
       };
 
       startStrategySlide();
@@ -1447,7 +1229,7 @@ export const exportConsolidatedToPptx = async ({
               fontSize: 11,
               bold: true,
               color: COLORS.primary,
-              fontFace: "Calibri",
+              fontFace: FONT_FACE,
             },
           );
           currentY += 0.32;
@@ -1463,30 +1245,12 @@ export const exportConsolidatedToPptx = async ({
                 },
               },
               {
-                text: "Meta Planeada",
-                options: {
-                  bold: true,
-                  color: COLORS.white,
-                  fill: { color: COLORS.headerBg },
-                  align: "right",
-                },
-              },
-              {
                 text: "Meta Ejecutada",
                 options: {
                   bold: true,
                   color: COLORS.white,
                   fill: { color: COLORS.headerBg },
                   align: "right",
-                },
-              },
-              {
-                text: "% Avance",
-                options: {
-                  bold: true,
-                  color: COLORS.white,
-                  fill: { color: COLORS.headerBg },
-                  align: "center",
                 },
               },
             ],
@@ -1497,20 +1261,8 @@ export const exportConsolidatedToPptx = async ({
             tableRows.push([
               { text: ind.nombre, options: { fill: { color: bg } } },
               {
-                text: formatNumber(ind.planned),
-                options: { fill: { color: bg }, align: "right" },
-              },
-              {
                 text: formatNumber(ind.executed),
                 options: { fill: { color: bg }, align: "right" },
-              },
-              {
-                text: ind.execPercentStr,
-                options: {
-                  bold: true,
-                  fill: { color: getColorForPercent(ind.execPercentStr) },
-                  align: "center",
-                },
               },
             ]);
           });
@@ -1522,27 +1274,11 @@ export const exportConsolidatedToPptx = async ({
                 options: { bold: true, fill: { color: COLORS.totalBg } },
               },
               {
-                text: formatNumber(dep.planned),
-                options: {
-                  bold: true,
-                  fill: { color: COLORS.totalBg },
-                  align: "right",
-                },
-              },
-              {
                 text: formatNumber(dep.executed),
                 options: {
                   bold: true,
                   fill: { color: COLORS.totalBg },
                   align: "right",
-                },
-              },
-              {
-                text: dep.execPercentStr,
-                options: {
-                  bold: true,
-                  fill: { color: getColorForPercent(dep.execPercentStr) },
-                  align: "center",
                 },
               },
             ]);
@@ -1552,9 +1288,9 @@ export const exportConsolidatedToPptx = async ({
             x: 0.5,
             y: currentY,
             w: 12.333,
-            colW: [7.533, 1.65, 1.65, 1.5],
+            colW: [10.333, 2],
             fontSize: 9.5,
-            fontFace: "Calibri",
+            fontFace: FONT_FACE,
             color: COLORS.textDark,
             border: { pt: 0.5, color: COLORS.border },
             valign: "middle",
@@ -1567,7 +1303,29 @@ export const exportConsolidatedToPptx = async ({
     });
   });
 
-  await pptx.writeFile({
-    fileName: `consolidado-planeacion-${selectedYear}.pptx`,
+  // =========================================================================
+  // 9. CLOSING SLIDE (2025 Slide 95 style)
+  // =========================================================================
+  const closingSlide = pptx.addSlide({ masterName: "MASTER_RESUMEN" });
+  closingSlide.addText("MUCHAS GRACIAS POR SU ATENCIÓN", {
+    x: 0.75,
+    y: 3.0,
+    w: 11.8,
+    h: 1.2,
+    fontSize: 36,
+    bold: true,
+    color: COLORS.primary,
+    fontFace: FONT_FACE,
+    align: "center",
+    valign: "middle",
   });
+
+  const fileName = `consolidado-planeacion-${selectedYear}.pptx`;
+
+  if (download) {
+    await pptx.writeFile({ fileName });
+  }
+
+  const blob = await pptx.write({ outputType: "blob" });
+  return { blob, fileName };
 };
