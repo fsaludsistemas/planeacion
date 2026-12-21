@@ -1584,9 +1584,14 @@ function Consolidados({ data, userInfo }) {
         );
       }
     } catch (error) {
-      console.error("Error al exportar a Google Slides:", error);
+      const errorMessage =
+        error?.response?.data?.message || error?.message || "Error desconocido";
+      console.error("Error al exportar a Google Slides:", {
+        status: error?.response?.status,
+        message: errorMessage,
+      });
       alert(
-        "Error al exportar a Google Slides. Revisa la consola para más detalles.",
+        `Error al exportar a Google Slides: ${errorMessage}`,
       );
     } finally {
       setIsExportingSlides(false);
