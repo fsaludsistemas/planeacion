@@ -107,6 +107,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
   const [selectedUser, setSelectedUser] = useState(null);
   const [atTooltipOpen, setAtTooltipOpen] = useState(false);
   const atTooltipTimerRef = useRef(null);
+  const [warning, setWarning] = useState("");
 
   useEffect(() => {
     setUsers(sortById(getSheet(data, "USUARIOS")));
@@ -154,6 +155,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
   const handleOpen = () => {
     setError("");
     setSuccess("");
+    setWarning("");
     setOpen(true);
   };
 
@@ -161,6 +163,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     setOpen(false);
     setError("");
     setSuccess("");
+    setWarning("");
   };
 
   const stopEmailMode = () => {
@@ -223,6 +226,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     setLoading(true);
     setError("");
     setSuccess("");
+    setWarning("");
     try {
       const localPart = String(form.correo || "").trim();
       const fullEmail = `${localPart}@correounivalle.edu.co`;
@@ -255,11 +259,15 @@ function Usuarios({ data, userInfo, onRefreshData }) {
           },
         ]),
       );
-      setSuccess("Usuario creado correctamente.");
       if (mdeResponse?.sharing) {
-        const service = mdeResponse.sharing.serviceAccount.shared ? "OK" : "pendiente";
-        const fsalud = mdeResponse.sharing.fsalud.shared ? "OK" : "pendiente";
-        setSuccess(`Usuario y MDE guardados. Permisos: cuenta de servicio ${service}; fsalud ${fsalud}.`);
+        applyMdeSaveResult(
+          form.id_dependencia,
+          form.mdeUrl,
+          mdeResponse,
+          "Usuario y MDE guardados.",
+        );
+      } else {
+        setSuccess("Usuario creado correctamente.");
       }
       resetForm();
     } catch (err) {
@@ -276,6 +284,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
   const openEditDialog = async (user) => {
     setError("");
     setSuccess("");
+    setWarning("");
     setSelectedUser(user);
     setEditForm({
       id: String(user?.id ?? ""),
@@ -315,6 +324,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     setEditLoading(true);
     setError("");
     setSuccess("");
+    setWarning("");
     try {
       const localPart = String(editForm.correo || "").trim();
       const fullEmail = `${localPart}@correounivalle.edu.co`;
@@ -344,11 +354,15 @@ function Usuarios({ data, userInfo, onRefreshData }) {
           ),
         ),
       );
-      setSuccess("Usuario actualizado correctamente.");
       if (mdeResponse?.sharing) {
-        const service = mdeResponse.sharing.serviceAccount.shared ? "OK" : "pendiente";
-        const fsalud = mdeResponse.sharing.fsalud.shared ? "OK" : "pendiente";
-        setSuccess(`Usuario y MDE actualizados. Permisos: cuenta de servicio ${service}; fsalud ${fsalud}.`);
+        applyMdeSaveResult(
+          editForm.id_dependencia,
+          editForm.mdeUrl,
+          mdeResponse,
+          "Usuario y MDE actualizados.",
+        );
+      } else {
+        setSuccess("Usuario actualizado correctamente.");
       }
       closeEditDialog();
       if (typeof onRefreshData === "function") {
@@ -491,6 +505,42 @@ function Usuarios({ data, userInfo, onRefreshData }) {
     }
   };
 
+  const applyMdeSaveResult = (dependencyId, url, response, actionMessage) => {
+    const serviceAccountShared = response?.sharing?.serviceAccount?.shared;
+    const fsaludShared = response?.sharing?.fsalud?.shared;
+    setDependencies((prev) =>
+      prev.map((dependency) =>
+        String(dependency.id) === String(dependencyId)
+          ? {
+              ...dependency,
+              mde_url: response?.data?.url || url,
+              mde_compartido_cuenta_servicio:
+                serviceAccountShared === true || serviceAccountShared === false
+                  ? serviceAccountShared
+                  : "",
+            }
+          : dependency,
+      ),
+    );
+
+    const serviceStatus =
+      serviceAccountShared === true
+        ? "verificado"
+        : serviceAccountShared === false
+          ? "sin acceso"
+          : "pendiente de verificación";
+    const fsaludStatus = fsaludShared === true ? "OK" : "pendiente";
+    const summary = `${actionMessage} Cuenta de servicio: ${serviceStatus}; sistemas: ${fsaludStatus}.`;
+
+    if (serviceAccountShared === true) {
+      setSuccess(summary);
+    } else {
+      setWarning(
+        `${summary} ${response?.verification?.message || "El enlace se guardó, pero no se pudo confirmar el acceso."}`,
+      );
+    }
+  };
+
   if (!canManageUsers) {
     return (
       <Paper sx={{ p: 3 }}>
@@ -587,6 +637,11 @@ function Usuarios({ data, userInfo, onRefreshData }) {
           {error}
         </Alert>
       )}
+      {warning && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {warning}
+        </Alert>
+      )}
       {success && (
         <Alert severity="success" sx={{ mb: 2 }}>
           {success}
@@ -594,24 +649,24 @@ function Usuarios({ data, userInfo, onRefreshData }) {
       )}
 
       <TableContainer component={Paper}>
-        <Table size="small">
+        <Table size="small" sx={{ tableLayout: "fixed", width: "100%" }}>
           <TableHead>
             <TableRow>
               {emailMode && <TableCell padding="checkbox" />}
-              <TableCell sx={{ fontWeight: 700 }}>ID</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Correo</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Dependencia</TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 150 }} align="center">
+              <TableCell sx={{ fontWeight: 700, width: 58 }}>ID</TableCell>
+              <TableCell sx={{ fontWeight: 700, width: 180 }}>Correo</TableCell>
+              <TableCell sx={{ fontWeight: 700, width: 145 }}>Dependencia</TableCell>
+              <TableCell sx={{ fontWeight: 700, width: 135 }} align="center">
                 Compartido con sistemas
               </TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 170 }} align="center">
+              <TableCell sx={{ fontWeight: 700, width: 150 }} align="center">
                 Compartido cuenta de servicio
               </TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 220 }}>
+              <TableCell sx={{ fontWeight: 700, width: 120 }}>
                 Enlace del MDE
               </TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Rol</TableCell>
-              <TableCell sx={{ fontWeight: 700 }} align="right">
+              <TableCell sx={{ fontWeight: 700, width: 70 }}>Rol</TableCell>
+              <TableCell sx={{ fontWeight: 700, width: 100 }} align="right">
                 Acciones
               </TableCell>
             </TableRow>
@@ -628,9 +683,13 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                     />
                   </TableCell>
                 )}
-                <TableCell>{toText(user.id)}</TableCell>
-                <TableCell>{toText(user.correo)}</TableCell>
-                <TableCell>
+                <TableCell sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {toText(user.id)}
+                </TableCell>
+                <TableCell sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {toText(user.correo)}
+                </TableCell>
+                <TableCell sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {toText(
                     dependencyById.get(String(user.id_dependencia))?.nombre,
                   )}
@@ -654,24 +713,23 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                   />
                 </TableCell>
                 <TableCell align="center">
-                  <Checkbox
-                    size="small"
-                    onChange={() =>
-                      handleManualShareChange(
-                        dependencyById.get(String(user.id_dependencia)),
-                        "mde_compartido_cuenta_servicio",
-                      )
-                    }
-                    checked={isChecked(
-                      dependencyById.get(String(user.id_dependencia))
-                        ?.mde_compartido_cuenta_servicio,
-                    )}
-                    inputProps={{
-                      "aria-label": "Compartido con cuenta de servicio",
-                    }}
-                  />
+                  <Tooltip title="Se verifica automáticamente al guardar el enlace del MDE.">
+                    <span>
+                      <Checkbox
+                        size="small"
+                        disabled
+                        checked={isChecked(
+                          dependencyById.get(String(user.id_dependencia))
+                            ?.mde_compartido_cuenta_servicio,
+                        )}
+                        inputProps={{
+                          "aria-label": "Compartido con cuenta de servicio",
+                        }}
+                      />
+                    </span>
+                  </Tooltip>
                 </TableCell>
-                <TableCell>
+                <TableCell sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {(() => {
                     const mdeUrl = String(
                       dependencyById.get(String(user.id_dependencia))?.mde_url || "",
@@ -683,7 +741,7 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                         rel="noreferrer"
                         style={{
                           display: "inline-block",
-                          maxWidth: 220,
+                          maxWidth: 100,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -697,7 +755,9 @@ function Usuarios({ data, userInfo, onRefreshData }) {
                     );
                   })()}
                 </TableCell>
-                <TableCell>{toText(user.rol)}</TableCell>
+                <TableCell sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {toText(user.rol)}
+                </TableCell>
                 <TableCell align="right">
                   <Tooltip title="Editar usuario">
                     <IconButton

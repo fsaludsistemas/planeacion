@@ -185,6 +185,7 @@ function Consolidados({ data, userInfo }) {
   const [showDependencyColumn, setShowDependencyColumn] = useState(false);
   const [isExportingDocs, setIsExportingDocs] = useState(false);
   const [isExportingPptx, setIsExportingPptx] = useState(false);
+  const [isExportingSlides, setIsExportingSlides] = useState(false);
   const [selectedColorRange, setSelectedColorRange] = useState(null);
 
   const sessionUser = useMemo(() => {
@@ -1546,6 +1547,52 @@ function Consolidados({ data, userInfo }) {
     }
   };
 
+  const exportToGoogleSlides = async () => {
+    setIsExportingSlides(true);
+    try {
+      const { blob, fileName } = await exportConsolidatedToPptx({
+        indicators,
+        ejesCatalog,
+        convergentes,
+        dependencias,
+        metas,
+        avances,
+        selectedYear,
+        download: false,
+      });
+
+      const now = new Date();
+      const dateStr = now.toISOString().split("T")[0];
+      const timeStr = `${String(now.getHours()).padStart(2, "0")}-${String(now.getMinutes()).padStart(2, "0")}`;
+      const title = `Presentación Planeación ${selectedYear} ${dateStr} ${timeStr}`;
+
+      const formData = new FormData();
+      formData.append("file", blob, fileName);
+      formData.append("title", title);
+      if (sessionUser?.correo) {
+        formData.append("shareWith", sessionUser.correo);
+      }
+
+      const response = await api.post("/export-slides", formData);
+
+      if (response.data && response.data.status && response.data.url) {
+        window.open(response.data.url, "_blank");
+      } else {
+        alert(
+          "Error al exportar a Google Slides: " +
+            (response.data?.message || "Error desconocido"),
+        );
+      }
+    } catch (error) {
+      console.error("Error al exportar a Google Slides:", error);
+      alert(
+        "Error al exportar a Google Slides. Revisa la consola para más detalles.",
+      );
+    } finally {
+      setIsExportingSlides(false);
+    }
+  };
+
   return (
     <Box className="seguimientos-page">
       <Paper className="seguimientos-panel" elevation={1}>
@@ -1665,6 +1712,14 @@ function Consolidados({ data, userInfo }) {
               disabled={isExportingPptx}
             >
               {isExportingPptx ? "Generando PPTX..." : "Generar presentación"}
+            </Button>
+            <Button
+              variant="contained"
+              color="success"
+              onClick={exportToGoogleSlides}
+              disabled={isExportingSlides}
+            >
+              {isExportingSlides ? "Exportando Slides..." : "Exportar a Slides"}
             </Button>
           </Box>
         </Box>
