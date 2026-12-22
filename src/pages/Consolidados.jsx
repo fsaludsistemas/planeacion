@@ -1590,9 +1590,7 @@ function Consolidados({ data, userInfo }) {
         status: error?.response?.status,
         message: errorMessage,
       });
-      alert(
-        `Error al exportar a Google Slides: ${errorMessage}`,
-      );
+      alert(`Error al exportar a Google Slides: ${errorMessage}`);
     } finally {
       setIsExportingSlides(false);
     }
@@ -1724,7 +1722,7 @@ function Consolidados({ data, userInfo }) {
               onClick={exportToGoogleSlides}
               disabled={isExportingSlides}
             >
-              {isExportingSlides ? "Exportando Slides..." : "Exportar a Slides"}
+              {isExportingSlides ? "Exportando..." : "Exportar a Drive"}
             </Button>
           </Box>
         </Box>
